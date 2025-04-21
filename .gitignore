@@ -1,0 +1,19 @@
+# Ignore environment files
+.env
+
+# Ignore Python cache files
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+# Ignore custom or third-party libraries
+/yt_scraper_lib/
+
+# Ignore IDE-specific files (optional)
+.vscode/
+.idea/
+
+# Ignore OS files (optional)
+.DS_Store
+Thumbs.db
