@@ -1,13 +1,14 @@
-
 // src/App.jsx
 import { useState, useEffect, useRef } from 'react'
 import { ChatBubbleLeftRightIcon } from '@heroicons/react/24/outline'
 import axios from 'axios'
+import Register from './Register'
+import Login from './Login'
 
 const API_BASE = 'http://localhost:5050'
 
-export default function App() {
-  const [username, setUsername] = useState('')
+// Main App Component (PDF Chatbot)
+function PDFChatbot({ username, token, onLogout }) {
   const [files, setFiles] = useState([])
   const [uploadedFiles, setUploadedFiles] = useState([])
   const [question, setQuestion] = useState('')
@@ -17,44 +18,45 @@ export default function App() {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false)
   const answerRef = useRef()
 
-  // ======= Debounced fetch of disk PDFs =======
-useEffect(() => {
-  // clear out if blank
-  if (!username.trim()) {
-    setUploadedFiles([])
-    return
-  }
+  // Configure axios to include auth token
+  useEffect(() => {
+    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`
+  }, [token])
 
-  // wait 300ms after the last keystroke
-  const handle = setTimeout(() => {
-    axios
-      .get(`${API_BASE}/list-pdfs/${username.trim()}`)
-      .then(res => setUploadedFiles(res.data.files))
-      .catch(() => {
-        /* optionally setError('Could not load files') */
-      })
-  }, 300)
+  // Debounced fetch of disk PDFs
+  useEffect(() => {
+    if (!username.trim()) {
+      setUploadedFiles([])
+      return
+    }
 
-  // if username changes again within 300ms, cancel the previous fetch
-  return () => clearTimeout(handle)
-}, [username, loading])
+    const handle = setTimeout(() => {
+      axios
+        .get(`${API_BASE}/list-pdfs/${username.trim()}`)
+        .then(res => setUploadedFiles(res.data.files))
+        .catch(() => {
+          /* optionally setError('Could not load files') */
+        })
+    }, 300)
 
+    return () => clearTimeout(handle)
+  }, [username, loading])
 
   // File selection & removal
   const handleFileChange = e => {
-    if (!username.trim()) return setError('Enter your name first')
     setFiles(f => [...f, ...Array.from(e.target.files)])
     setError('')
   }
+  
   const handleRemoveFile = idx =>
     setFiles(f => f.filter((_, i) => i !== idx))
 
   // Upload PDFs
   const handleUpload = async () => {
-    if (!username.trim()) return setError('Enter your name')
     if (files.length === 0) return setError('Select at least one PDF')
 
-    setLoading(true); setError('')
+    setLoading(true)
+    setError('')
     try {
       await Promise.all(
         files.map(file => {
@@ -74,10 +76,10 @@ useEffect(() => {
 
   // Query PDFs
   const handleQuery = async () => {
-    if (!username.trim()) return setError('Enter your name')
-    if (!question.trim())  return setError('Enter a question')
+    if (!question.trim()) return setError('Enter a question')
 
-    setLoading(true); setError('')
+    setLoading(true)
+    setError('')
     try {
       const res = await axios.post(`${API_BASE}/query`, {
         username: username.trim(),
@@ -94,7 +96,6 @@ useEffect(() => {
 
   // Delete one PDF (disk + embeddings)
   const handleDeleteFile = async filename => {
-    if (!username.trim()) return setError('Enter your name first')
     if (!confirm(`Delete "${filename}"?`)) return
 
     try {
@@ -110,10 +111,10 @@ useEffect(() => {
 
   // Delete all data (PDFs + DB + history)
   const handleDeleteAll = async () => {
-    if (!username.trim()) return setError('Enter your name first')
     if (!confirm('Delete ALL your data?')) return
 
-    setLoading(true); setError('')
+    setLoading(true)
+    setError('')
     try {
       await axios.post(`${API_BASE}/delete-user-data`, {
         username: username.trim()
@@ -130,15 +131,14 @@ useEffect(() => {
 
   // Delete only the ChromaDB collection
   const handleDeleteCollection = async () => {
-    if (!username.trim()) return setError('Enter your name first')
     if (!confirm('Delete your entire collection?')) return
 
-    setLoading(true); setError('')
+    setLoading(true)
+    setError('')
     try {
       await axios.post(`${API_BASE}/delete-collection`, {
         username: username.trim()
       })
-      // Collection gone—but PDFs remain
       setAnswer('')  // clear any existing answer
     } catch {
       setError('Could not delete collection')
@@ -150,24 +150,23 @@ useEffect(() => {
   return (
     <div className="flex flex-col min-h-screen bg-gradient-to-br from-indigo-50 to-purple-50">
       <div className="w-full bg-white shadow-sm">
-        <h1 className="text-3xl font-bold text-center text-gray-900 py-4">
-          PDF Parser Chatbot
-        </h1>
-      </div>
-      <div className="flex-1 flex flex-col items-center justify-center space-y-6 px-4">
-
-        {/* Username */}
-        <div className="w-full max-w-2xl">
-          <label className="block mb-2 font-medium">Enter Your Name</label>
-          <input
-            type="text"
-            value={username}
-            onChange={e => setUsername(e.target.value)}
-            className="w-full px-3 py-2 border rounded-md"
-            placeholder="e.g. hamza"
-          />
+        <div className="flex justify-between items-center px-4 py-4">
+          <h1 className="text-3xl font-bold text-gray-900">
+            PDF Parser Chatbot
+          </h1>
+          <div className="flex items-center space-x-4">
+            <span className="text-gray-600">Welcome, {username}!</span>
+            <button
+              onClick={onLogout}
+              className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
+            >
+              Logout
+            </button>
+          </div>
         </div>
-
+      </div>
+      
+      <div className="flex-1 flex flex-col items-center justify-center space-y-6 px-4">
         {/* Upload */}
         <div className="w-full max-w-2xl flex space-x-4">
           <div className="flex-1">
@@ -198,98 +197,146 @@ useEffect(() => {
             </label>
             <button
               onClick={handleUpload}
-              disabled={loading||!username.trim()||files.length===0}
-              className={`px-4 py-2 rounded-lg text-white ${
-                (loading||!username.trim()||files.length===0)
-                  ? 'bg-gray-400 cursor-not-allowed'
-                  : 'bg-gradient-to-r from-indigo-500 to-purple-600'
-              }`}
+              disabled={loading || files.length === 0}
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
             >
-              {loading ? 'Uploading…' : 'Upload'}
+              {loading ? 'Uploading...' : 'Upload'}
             </button>
           </div>
         </div>
 
-        {/* Your Uploaded PDFs */}
-        <div className="w-full max-w-2xl bg-white rounded-lg shadow p-4">
-          <h2 className="font-semibold mb-2">Your Uploaded PDFs</h2>
-          {uploadedFiles.length === 0
-            ? <p className="text-gray-500">No files uploaded yet.</p>
-            : uploadedFiles.map(({filename, upload_time}) => (
-                <div key={filename} className="flex justify-between py-2 border-b">
-                  <span>
-                    {filename}{' '}
-                    <small className="text-xs text-gray-400">
-                      ({new Date(upload_time).toLocaleString()})
-                    </small>
-                  </span>
-                  <button onClick={()=>handleDeleteFile(filename)} className="text-red-500 hover:underline">
+        {/* Uploaded Files */}
+        {uploadedFiles.length > 0 && (
+          <div className="w-full max-w-2xl">
+            <h3 className="text-lg font-semibold mb-2">Your PDFs</h3>
+            <div className="bg-white rounded-lg shadow p-4 space-y-2">
+              {uploadedFiles.map((file, i) => (
+                <div key={i} className="flex justify-between items-center p-2 border rounded">
+                  <span>{file.filename}</span>
+                  <button
+                    onClick={() => handleDeleteFile(file.filename)}
+                    className="text-red-500 hover:text-red-700"
+                  >
                     Delete
                   </button>
                 </div>
-              ))
-          }
-          <div className="mt-4 flex space-x-2">
-            {uploadedFiles.length > 0 && (
-              <>
-                <button
-                  onClick={handleDeleteAll}
-                  disabled={loading}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg"
-                >
-                  {loading ? '…Working' : 'Delete All My Data'}
-                </button>
-                <button
-                  onClick={handleDeleteCollection}
-                  disabled={loading}
-                  className="px-4 py-2 bg-yellow-600 text-white rounded-lg"
-                >
-                  {loading ? '…Working' : 'Delete Collection'}
-                </button>
-              </>
-            )}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Q&A */}
-        <div className="w-full max-w-2xl bg-white rounded-xl shadow-lg p-6">
-          <h2 className="text-xl font-semibold mb-2">Ask a Question</h2>
-          <div className="flex gap-2">
+        {/* Query */}
+        <div className="w-full max-w-2xl space-y-4">
+          <div className="flex space-x-2">
             <input
               type="text"
               value={question}
               onChange={e => setQuestion(e.target.value)}
-              placeholder="What would you like to know?"
-              className="flex-1 rounded-lg border-gray-300 shadow-sm px-3 py-2"
+              placeholder="Ask a question about your PDFs..."
+              className="flex-1 px-3 py-2 border rounded-md"
+              onKeyPress={e => e.key === 'Enter' && handleQuery()}
             />
             <button
               onClick={handleQuery}
-              disabled={loading||!username.trim()}
-              className={`inline-flex items-center px-4 py-2 rounded-lg text-white ${
-                (loading||!username.trim())
-                  ? 'bg-gray-400 cursor-not-allowed'
-                  : 'bg-gradient-to-r from-indigo-500 to-purple-600'
-              }`}
+              disabled={loading || !question.trim()}
+              className="px-6 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50"
             >
-              <ChatBubbleLeftRightIcon className="w-5 h-5 mr-1" />
-              Ask
+              {loading ? 'Thinking...' : 'Ask'}
             </button>
           </div>
+          
+          {error && (
+            <div className="text-red-600 text-center">{error}</div>
+          )}
+          
           {answer && (
-            <div ref={answerRef} className="mt-6 p-4 bg-indigo-50 rounded-lg">
-              <h3 className="text-indigo-700 font-medium mb-1">Answer:</h3>
-              <p>{answer}</p>
+            <div ref={answerRef} className="bg-white rounded-lg shadow p-4">
+              <div className="flex items-center mb-2">
+                <ChatBubbleLeftRightIcon className="h-5 w-5 text-blue-600 mr-2" />
+                <span className="font-semibold">Answer:</span>
+              </div>
+              <p className="text-gray-700 whitespace-pre-wrap">{answer}</p>
             </div>
           )}
         </div>
 
-        {/* Error */}
-        {error && (
-          <div className="mt-4 p-4 bg-red-50 rounded-lg">
-            <p className="text-red-600">{error}</p>
-          </div>
-        )}
+        {/* Management Buttons */}
+        <div className="w-full max-w-2xl flex justify-center space-x-4">
+          <button
+            onClick={handleDeleteCollection}
+            className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700"
+          >
+            Delete Collection
+          </button>
+          <button
+            onClick={handleDeleteAll}
+            className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
+          >
+            Delete All Data
+          </button>
+        </div>
       </div>
     </div>
-)
+  )
+}
+
+// Main App Component with Authentication
+export default function App() {
+  const [authState, setAuthState] = useState('login') // 'login', 'register', 'authenticated'
+  const [username, setUsername] = useState('')
+  const [token, setToken] = useState('')
+
+  // Check for existing token on app load
+  useEffect(() => {
+    const savedToken = localStorage.getItem('token')
+    const savedUsername = localStorage.getItem('username')
+    
+    if (savedToken && savedUsername) {
+      // Verify token is still valid
+      axios.defaults.headers.common['Authorization'] = `Bearer ${savedToken}`
+      axios.post(`${API_BASE}/verify-token`)
+        .then(() => {
+          setToken(savedToken)
+          setUsername(savedUsername)
+          setAuthState('authenticated')
+        })
+        .catch(() => {
+          // Token is invalid, clear storage
+          localStorage.removeItem('token')
+          localStorage.removeItem('username')
+        })
+    }
+  }, [])
+
+  const handleLoginSuccess = (user, authToken) => {
+    setUsername(user)
+    setToken(authToken)
+    setAuthState('authenticated')
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem('token')
+    localStorage.removeItem('username')
+    setToken('')
+    setUsername('')
+    setAuthState('login')
+    delete axios.defaults.headers.common['Authorization']
+  }
+
+  const switchToRegister = () => setAuthState('register')
+  const switchToLogin = () => setAuthState('login')
+
+  if (authState === 'register') {
+    return <Register onSwitchToLogin={switchToLogin} />
+  }
+
+  if (authState === 'login') {
+    return <Login onSwitchToRegister={switchToRegister} onLoginSuccess={handleLoginSuccess} />
+  }
+
+  if (authState === 'authenticated') {
+    return <PDFChatbot username={username} token={token} onLogout={handleLogout} />
+  }
+
+  return null
 }
