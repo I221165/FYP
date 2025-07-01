@@ -2,29 +2,54 @@ import jwt
 import bcrypt
 import json
 import os
+import re
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import request, jsonify
+from pymongo import MongoClient
 
 # JWT Configuration
 JWT_SECRET = os.getenv('JWT_SECRET', 'your-secret-key-change-in-production')
 JWT_ALGORITHM = 'HS256'
 JWT_EXPIRATION_HOURS = 24
 
-# User data file
-USERS_FILE = 'users.json'
+# MongoDB Configuration
+MONGO_URI = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
 
-def load_users():
-    """Load users from JSON file"""
-    if os.path.exists(USERS_FILE):
-        with open(USERS_FILE, 'r') as f:
-            return json.load(f)
-    return {}
+# Simple Authentication Configuration
+# No email verification required - users get access immediately after registration
 
-def save_users(users):
-    """Save users to JSON file"""
-    with open(USERS_FILE, 'w') as f:
-        json.dump(users, f, indent=2)
+# Initialize MongoDB connection
+try:
+    mongo_client = MongoClient(MONGO_URI)
+    db = mongo_client['FYP']
+    users_collection = db['FYP']
+    # Test the connection
+    mongo_client.admin.command('ping')
+    print("✅ MongoDB connected successfully!")
+except Exception as e:
+    print(f"❌ MongoDB connection failed: {e}")
+    mongo_client = None
+    db = None
+    users_collection = None
+
+def validate_email(email):
+    """Validate email format (optional for simple auth)"""
+    if not email or '@' not in email:
+        return False
+    return True
+
+def validate_password(password):
+    """Validate password strength"""
+    if len(password) < 8:
+        return False, "Password must be at least 8 characters long"
+    if not re.search(r'[A-Z]', password):
+        return False, "Password must contain at least one uppercase letter"
+    if not re.search(r'[a-z]', password):
+        return False, "Password must contain at least one lowercase letter"
+    if not re.search(r'\d', password):
+        return False, "Password must contain at least one number"
+    return True, "Password is valid"
 
 def hash_password(password):
     """Hash password using bcrypt"""
@@ -80,34 +105,121 @@ def token_required(f):
     
     return decorated
 
-def register_user(username, password):
-    """Register a new user"""
-    users = load_users()
+def send_verification_email(email, username, verification_token):
+    """Placeholder function - no email verification needed"""
+    return True
+
+def register_user(username, email, password):
+    """Register a new user in MongoDB (no email verification required)"""
+    if not mongo_client:
+        return False, "Database connection failed"
     
-    if username in users:
+    # Validate email format
+    if not validate_email(email):
+        return False, "Invalid email format"
+    
+    # Validate password strength
+    password_valid, password_message = validate_password(password)
+    if not password_valid:
+        return False, password_message
+    
+    # Check if username already exists
+    existing_user = users_collection.find_one({'username': username})
+    if existing_user:
         return False, "Username already exists"
     
-    if len(password) < 6:
-        return False, "Password must be at least 6 characters long"
+    # Check if email already exists
+    existing_email = users_collection.find_one({'email': email})
+    if existing_email:
+        return False, "Email already registered"
     
     hashed_password = hash_password(password)
-    users[username] = {
+    
+    # Create new user document (email verified by default)
+    user_doc = {
+        'username': username,
+        'email': email,
         'password': hashed_password,
-        'created_at': datetime.now().isoformat()
+        'email_verified': True,  # Auto-verified
+        'created_at': datetime.now().isoformat(),
+        'last_login': None,
+        'pdf_count': 0,
+        'total_queries': 0
     }
     
-    save_users(users)
-    return True, "User registered successfully"
+    try:
+        users_collection.insert_one(user_doc)
+        return True, "Registration successful! You can now login."
+            
+    except Exception as e:
+        return False, f"Registration failed: {str(e)}"
 
 def login_user(username, password):
-    """Login user and return token"""
-    users = load_users()
+    """Login user and return token (no email verification required)"""
+    if not mongo_client:
+        return False, "Database connection failed"
     
-    if username not in users:
+    # Find user in MongoDB
+    user = users_collection.find_one({'username': username})
+    if not user:
         return False, "Invalid username or password"
     
-    if not verify_password(password, users[username]['password']):
+    if not verify_password(password, user['password']):
         return False, "Invalid username or password"
+    
+    # Update last login time
+    users_collection.update_one(
+        {'username': username},
+        {'$set': {'last_login': datetime.now().isoformat()}}
+    )
     
     token = generate_token(username)
-    return True, token 
+    return True, token
+
+def resend_verification_email(username):
+    """Placeholder function - no email verification needed"""
+    return True, "Email verification not required"
+
+def get_user_stats(username):
+    """Get user statistics from MongoDB"""
+    if not mongo_client:
+        return None
+    
+    user = users_collection.find_one({'username': username})
+    if user:
+        return {
+            'username': user['username'],
+            'email': user['email'],
+            'email_verified': user.get('email_verified', False),
+            'created_at': user['created_at'],
+            'last_login': user.get('last_login'),
+            'pdf_count': user.get('pdf_count', 0),
+            'total_queries': user.get('total_queries', 0)
+        }
+    return None
+
+def update_user_stats(username, pdf_count=None, query_count=None):
+    """Update user statistics in MongoDB"""
+    if not mongo_client:
+        return False
+    
+    update_data = {}
+    if pdf_count is not None:
+        update_data['pdf_count'] = pdf_count
+    if query_count is not None:
+        update_data['total_queries'] = query_count
+    
+    if update_data:
+        users_collection.update_one(
+            {'username': username},
+            {'$set': update_data}
+        )
+    return True
+
+def get_all_users():
+    """Get all users (for admin purposes)"""
+    if not mongo_client:
+        return []
+    
+    users = list(users_collection.find({}, {'password': 0, 'verification_token': 0}))  # Exclude sensitive data
+    return users 

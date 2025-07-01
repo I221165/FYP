@@ -135,5 +135,22 @@
         "local_path": "users\\qwe\\pdfs\\Hamza.pdf"
       }
     ]
+  },
+  "lolo": {
+    "collection_name": "user_collection_lolo",
+    "files": [
+      {
+        "filename": "HamzaBinRiaz_resume.pdf",
+        "upload_time": "2025-07-01T23:08:04.162008",
+        "page_count": 2,
+        "local_path": "users\\lolo\\pdfs\\HamzaBinRiaz_resume.pdf"
+      },
+      {
+        "filename": "HamzaBinRiaz_resume.pdf",
+        "upload_time": "2025-07-01T23:13:56.303429",
+        "page_count": 2,
+        "local_path": "users\\lolo\\pdfs\\HamzaBinRiaz_resume.pdf"
+      }
+    ]
   }
 }
