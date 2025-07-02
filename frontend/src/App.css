@@ -1,3 +1,7 @@
+body, #root {
+  background-color: #fff;
+}
+
 #root {
   max-width: 1280px;
   margin: 0 auto;
@@ -39,4 +43,25 @@
 
 .read-the-docs {
   color: #888;
+}
+
+.glow-btn {
+  transition: box-shadow 0.3s, transform 0.3s, background 0.3s;
+}
+.glow-btn:enabled {
+  transition: box-shadow 0.3s, transform 0.3s, background 0.3s;
+}
+.glow-btn:enabled:hover {
+  box-shadow: 0 0 16px 2px #4f46e5, 0 2px 8px rgba(0,0,0,0.10);
+  background: #6366f1;
+  transform: scale(1.05);
+}
+
+.glow-link {
+  transition: color 0.3s, text-shadow 0.3s, transform 0.3s;
+}
+.glow-link:hover {
+  color: #4f46e5;
+  text-shadow: 0 0 8px #a5b4fc;
+  transform: scale(1.07);
 }

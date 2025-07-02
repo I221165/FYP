@@ -1,0 +1,167 @@
+{
+  "i221165": {
+    "collection_name": "user_collection_i221165",
+    "files": [
+      {
+        "filename": "HumanResource.pdf",
+        "upload_time": "2025-04-21T15:35:50.973852",
+        "page_count": 4
+      },
+      {
+        "filename": "HamzaBinRiaz_Resume.pdf",
+        "upload_time": "2025-04-21T15:35:52.975456",
+        "page_count": 2
+      },
+      {
+        "filename": "Scoreboard_NasCon-25_-_DOMjudge.pdf",
+        "upload_time": "2025-04-21T15:38:09.741659",
+        "page_count": 5
+      }
+    ]
+  },
+  "Hamza": {
+    "collection_name": "user_collection_Hamza",
+    "files": [
+      {
+        "filename": "Rubric_A1.pdf",
+        "upload_time": "2025-04-21T15:41:18.030505",
+        "page_count": 2
+      },
+      {
+        "filename": "CS4067_Assignment_02__Containerization__Deployment_of_Online_Event_Booking_Platform_2.pdf",
+        "upload_time": "2025-04-21T15:42:07.774340",
+        "page_count": 5
+      },
+      {
+        "filename": "homework2_solutions.pdf",
+        "upload_time": "2025-04-21T15:46:01.940953",
+        "page_count": 14
+      },
+      {
+        "filename": "CS4067_Assignment_02__Containerization__Deployment_of_Online_Event_Booking_Platform_2.pdf",
+        "upload_time": "2025-04-21T15:55:55.938764",
+        "page_count": 5
+      },
+      {
+        "filename": "CC_Assignment_2.pdf",
+        "upload_time": "2025-04-21T15:56:34.918638",
+        "page_count": 4
+      },
+      {
+        "filename": "homework2_solutions.pdf",
+        "upload_time": "2025-04-21T15:58:02.385484",
+        "page_count": 14
+      },
+      {
+        "filename": "Compiler_Construction_Assignment_3_2.pdf",
+        "upload_time": "2025-04-27T15:54:08.942690",
+        "page_count": 4
+      }
+    ]
+  },
+  "Hamzza": {
+    "collection_name": "user_collection_Hamzza",
+    "files": []
+  },
+  "Huzz": {
+    "collection_name": "user_collection_Huzz",
+    "files": [
+      {
+        "filename": "Compiler_Construction_Assignment_3_2.pdf",
+        "upload_time": "2025-04-27T19:08:23.254093",
+        "page_count": 4,
+        "local_path": "users\\Huzz\\pdfs\\Compiler_Construction_Assignment_3_2.pdf"
+      },
+      {
+        "filename": "Assignment_3_OpenCl_OpenMP.pdf",
+        "upload_time": "2025-04-27T19:08:23.562989",
+        "page_count": 6,
+        "local_path": "users\\Huzz\\pdfs\\Assignment_3_OpenCl_OpenMP.pdf"
+      },
+      {
+        "filename": "CS4067_Assignment_02__Containerization__Deployment_of_Online_Event_Booking_Platform_1.pdf",
+        "upload_time": "2025-04-27T19:08:23.563540",
+        "page_count": 5,
+        "local_path": "users\\Huzz\\pdfs\\CS4067_Assignment_02__Containerization__Deployment_of_Online_Event_Booking_Platform_1.pdf"
+      },
+      {
+        "filename": "Rubric_A1.pdf",
+        "upload_time": "2025-04-27T19:10:57.299085",
+        "page_count": 2,
+        "local_path": "users\\Huzz\\pdfs\\Rubric_A1.pdf"
+      }
+    ]
+  },
+  "LOLOLO": {
+    "collection_name": "user_collection_LOLOLO",
+    "files": [
+      {
+        "filename": "Hamza_Bin_Riaz_CoverLetter.pdf",
+        "upload_time": "2025-04-27T19:22:37.567530",
+        "page_count": 2,
+        "local_path": "users\\LOLOLO\\pdfs\\Hamza_Bin_Riaz_CoverLetter.pdf"
+      }
+    ]
+  },
+  "test": {
+    "collection_name": "user_collection_test",
+    "files": [
+      {
+        "filename": "HamzaBinRiaz_Resume.pdf",
+        "upload_time": "2025-04-28T15:11:28.113388",
+        "page_count": 2,
+        "local_path": "users\\test\\pdfs\\HamzaBinRiaz_Resume.pdf"
+      }
+    ]
+  },
+  "hello": {
+    "collection_name": "user_collection_hello",
+    "files": [
+      {
+        "filename": "CS4067_Assignment_01__Microservices-Based_Online_Event_Booking_Platform_with_Jira__GitHub_Integration.pdf",
+        "upload_time": "2025-06-28T17:18:37.089709",
+        "page_count": 5,
+        "local_path": "users\\hello\\pdfs\\CS4067_Assignment_01__Microservices-Based_Online_Event_Booking_Platform_with_Jira__GitHub_Integration.pdf"
+      }
+    ]
+  },
+  "qwe": {
+    "collection_name": "user_collection_qwe",
+    "files": [
+      {
+        "filename": "Hamza.pdf",
+        "upload_time": "2025-06-28T17:28:12.380490",
+        "page_count": 2,
+        "local_path": "users\\qwe\\pdfs\\Hamza.pdf"
+      }
+    ]
+  },
+  "lolo": {
+    "collection_name": "user_collection_lolo",
+    "files": [
+      {
+        "filename": "HamzaBinRiaz_resume.pdf",
+        "upload_time": "2025-07-01T23:08:04.162008",
+        "page_count": 2,
+        "local_path": "users\\lolo\\pdfs\\HamzaBinRiaz_resume.pdf"
+      },
+      {
+        "filename": "HamzaBinRiaz_resume.pdf",
+        "upload_time": "2025-07-01T23:13:56.303429",
+        "page_count": 2,
+        "local_path": "users\\lolo\\pdfs\\HamzaBinRiaz_resume.pdf"
+      }
+    ]
+  },
+  "lololo": {
+    "collection_name": "user_collection_lololo",
+    "files": [
+      {
+        "filename": "Assignment_3_OpenCl_OpenMP.pdf",
+        "upload_time": "2025-07-02T23:47:01.736121",
+        "page_count": 6,
+        "local_path": "users\\lololo\\pdfs\\Assignment_3_OpenCl_OpenMP.pdf"
+      }
+    ]
+  }
+}
