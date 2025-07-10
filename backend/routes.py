@@ -219,3 +219,16 @@ class Routes:
                 return jsonify({'message': 'All user data deleted successfully'})
             except Exception as e:
                 return jsonify({'error': f'Failed to delete user data: {str(e)}'}), 500 
+
+        @app.route('/logout', methods=['POST'])
+        @token_required
+        def logout():
+            # Get the token from the Authorization header
+            auth_header = request.headers.get('Authorization', '')
+            token = None
+            if auth_header.startswith('Bearer '):
+                token = auth_header.split(' ')[1]
+            if token:
+                from auth import blacklist_token
+                blacklist_token(token)
+            return jsonify({'message': 'Logged out successfully'}), 200 

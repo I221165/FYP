@@ -11,7 +11,7 @@ from pymongo import MongoClient
 # JWT Configuration
 JWT_SECRET = os.getenv('JWT_SECRET', 'your-secret-key-change-in-production')
 JWT_ALGORITHM = 'HS256'
-JWT_EXPIRATION_HOURS = 24
+JWT_EXPIRATION_MINUTES = 5
 
 # MongoDB Configuration
 MONGO_URI = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
@@ -32,6 +32,9 @@ except Exception as e:
     mongo_client = None
     db = None
     users_collection = None
+
+# In-memory JWT blacklist (for demo; use persistent store in production)
+JWT_BLACKLIST = set()
 
 def validate_email(email):
     """Validate email format (optional for simple auth)"""
@@ -63,13 +66,18 @@ def generate_token(username):
     """Generate JWT token for user"""
     payload = {
         'username': username,
-        'exp': datetime.utcnow() + timedelta(hours=JWT_EXPIRATION_HOURS),
+        'exp': datetime.utcnow() + timedelta(minutes=JWT_EXPIRATION_MINUTES),
         'iat': datetime.utcnow()
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
+def blacklist_token(token):
+    JWT_BLACKLIST.add(token)
+
 def verify_token(token):
     """Verify JWT token and return username"""
+    if token in JWT_BLACKLIST:
+        return None
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
         return payload['username']

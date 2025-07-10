@@ -148,11 +148,27 @@ function PDFChatbot({ username, token, onLogout }) {
     }
   }
 
+  // Add a logout handler that calls the backend
+  const handleLogoutClick = async () => {
+    try {
+      await axios.post(`${API_BASE}/logout`)
+    } catch (err) {
+      // Optionally handle error
+    }
+    onLogout()
+  }
+
   return (
     <div style={{ minHeight: '100vh', background: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-      <div style={{ position: 'absolute', top: 20, left: 20, cursor: 'pointer', fontSize: '2rem', color: '#4f46e5' }} onClick={onLogout} title="Back to Login">
+      <div style={{ position: 'absolute', top: 20, left: 20, cursor: 'pointer', fontSize: '2rem', color: '#4f46e5' }} onClick={handleLogoutClick} title="Back to Login">
         &#8592;
       </div>
+      <button
+        onClick={handleLogoutClick}
+        style={{ position: 'absolute', top: 20, right: 20, background: '#e11d48', color: 'white', border: 'none', borderRadius: '6px', padding: '0.75em 1.5em', fontWeight: 'bold', cursor: 'pointer' }}
+      >
+        Logout
+      </button>
       <div style={{ width: '100%', textAlign: 'center', marginTop: '32px' }}>
         <h1 style={{ fontWeight: 'bold', fontSize: '2rem', margin: 0, textAlign: 'center' }}>
           PDF Parser Chatbot

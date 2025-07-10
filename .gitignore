@@ -1,7 +1,7 @@
 <<<<<<< Updated upstream
 # Ignore environment files
 .env
-
+.venv
 # Ignore Python cache files
 __pycache__/
 *.py[cod]
