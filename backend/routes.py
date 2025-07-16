@@ -145,6 +145,7 @@ class Routes:
                 data = request.get_json() or {}
                 username = data.get('username', '').strip()
                 question = data.get('question', '')
+                use_qdrant = data.get('use_qdrant', True)
                 
                 if not username or not question:
                     return jsonify({'error': 'Question and username required'}), 400
@@ -153,7 +154,7 @@ class Routes:
                 if request.current_user != username:
                     return jsonify({'error': 'Unauthorized access'}), 403
                 
-                result = ChatbotProcessor.query_pdf(username, question)
+                result = ChatbotProcessor.query_pdf(username, question, use_qdrant=use_qdrant)
                 return jsonify(result)
                 
             except Exception as e:

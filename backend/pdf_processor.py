@@ -6,6 +6,10 @@ import pdfplumber
 from config import Config
 from database import db_manager
 from auth import update_user_stats
+from database_qdrant import QdrantManager
+import uuid
+
+qdrant_manager = QdrantManager()
 
 class PDFProcessor:
     @staticmethod
@@ -71,8 +75,12 @@ class PDFProcessor:
         # Split text into chunks
         chunks = PDFProcessor.split_text_into_chunks(text)
         
-        # Add to database
+        # Add to ChromaDB
         db_manager.add_file_to_collection(username, filename, metadata, chunks)
+        # Add to Qdrant
+        ids = [str(uuid.uuid4()) for _ in range(len(chunks))]
+        metadatas = [{**metadata, 'chunk_index': i} for i in range(len(chunks))]
+        qdrant_manager.add_documents(username, chunks, metadatas=metadatas, ids=ids)
         
         # Update user stats
         current_pdf_count = len(db_manager.user_collections[username]['files'])

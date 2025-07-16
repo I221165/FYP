@@ -10,7 +10,8 @@ class DatabaseManager:
         self.user_collections = self.load_user_data()
         self.conversation_history = self.load_conversation_history()
     
-    def get_user_directory(self, username):
+    @staticmethod
+    def get_user_directory(username):
         """Get or create user directories"""
         user_dir = os.path.join(Config.BASE_USER_DIR, username)
         os.makedirs(user_dir, exist_ok=True)
