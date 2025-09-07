@@ -6,6 +6,8 @@ import re
 from datetime import datetime, timedelta
 from functools import wraps
 from flask import request, jsonify
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pymongo import MongoClient
 
 # JWT Configuration
@@ -112,6 +114,19 @@ def token_required(f):
         return f(*args, **kwargs)
     
     return decorated
+
+# ===== FastAPI auth dependency =====
+bearer_scheme = HTTPBearer(auto_error=False)
+
+def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme)):
+    """FastAPI dependency to extract and validate JWT from Authorization header."""
+    if not credentials or credentials.scheme.lower() != 'bearer':
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Token is missing')
+    token = credentials.credentials
+    username = verify_token(token)
+    if not username:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail='Invalid or expired token')
+    return username
 
 def send_verification_email(email, username, verification_token):
     """Placeholder function - no email verification needed"""

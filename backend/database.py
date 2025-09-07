@@ -3,7 +3,7 @@ import json
 from datetime import datetime
 from chromadb import PersistentClient
 from chromadb.config import Settings
-from config import Config
+from .config import Config
 
 class DatabaseManager:
     def __init__(self):
