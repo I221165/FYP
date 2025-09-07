@@ -1,22 +1,23 @@
-from flask import Flask
-from flask_cors import CORS
-from config import Config
-from routes import Routes
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from .config import Config
+from .routes import get_router
 
-# ======= Initialize Flask app & CORS =======
-app = Flask(__name__)
-CORS(app, resources={
-    r"/*": {
-        "origins": Config.CORS_ORIGINS,
-        "methods": Config.CORS_METHODS,
-        "allow_headers": Config.CORS_HEADERS
-    }
-})
+# ======= Initialize FastAPI app & CORS =======
+app = FastAPI()
 
-# ======= Register all routes =======
-Routes.register_routes(app)
+# CRITICAL: CORS middleware must allow all origins during development
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Allow all origins (change in production)
+    allow_credentials=True,
+    allow_methods=["*"],  # Allow all methods including OPTIONS
+    allow_headers=["*"],  # Allow all headers
+    expose_headers=["*"],  # Expose all headers
+)
 
-# ======= Run Server =======
-if __name__ == '__main__':
-    app.run(port=Config.PORT, debug=Config.DEBUG)
+# ======= Register routes =======
+app.include_router(get_router())
+
+# ======= Run with: uvicorn backend.f_server:app --reload --port 5050 =======
 

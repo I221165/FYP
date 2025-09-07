@@ -10,7 +10,7 @@ __pycache__/
 
 # Ignore custom or third-party libraries
 /yt_scraper_lib/
-
+users/
 # Ignore IDE-specific files (optional)
 .vscode/
 .idea/

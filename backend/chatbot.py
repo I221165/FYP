@@ -1,10 +1,7 @@
 import requests
-from config import Config
-from database import db_manager
-from auth import update_user_stats, get_user_stats
-from database_qdrant import QdrantManager
-
-qdrant_manager = QdrantManager()
+from .config import Config
+from .database import db_manager
+from .auth import update_user_stats, get_user_stats
 
 class ChatbotProcessor:
     @staticmethod

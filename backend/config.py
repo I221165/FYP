@@ -28,9 +28,5 @@ class Config:
     PORT = 5050
     DEBUG = True
 
-    # Qdrant Settings
-    QDRANT_URL = os.getenv('QDRANT_URL', 'https://12d50958-a5d3-4f66-85ff-922c5527a83f.us-east4-0.gcp.cloud.qdrant.io')
-    QDRANT_API_KEY = os.getenv('QDRANT_KEY')
-
 # Create base directories
 os.makedirs(Config.BASE_USER_DIR, exist_ok=True) 

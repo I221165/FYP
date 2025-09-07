@@ -3,15 +3,14 @@ import json
 from datetime import datetime
 from chromadb import PersistentClient
 from chromadb.config import Settings
-from config import Config
+from .config import Config
 
 class DatabaseManager:
     def __init__(self):
         self.user_collections = self.load_user_data()
         self.conversation_history = self.load_conversation_history()
     
-    @staticmethod
-    def get_user_directory(username):
+    def get_user_directory(self, username):
         """Get or create user directories"""
         user_dir = os.path.join(Config.BASE_USER_DIR, username)
         os.makedirs(user_dir, exist_ok=True)

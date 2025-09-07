@@ -3,13 +3,9 @@ import re
 from datetime import datetime
 from werkzeug.utils import secure_filename
 import pdfplumber
-from config import Config
-from database import db_manager
-from auth import update_user_stats
-from database_qdrant import QdrantManager
-import uuid
-
-qdrant_manager = QdrantManager()
+from .config import Config
+from .database import db_manager
+from .auth import update_user_stats
 
 class PDFProcessor:
     @staticmethod
@@ -48,15 +44,24 @@ class PDFProcessor:
     
     @staticmethod
     def process_pdf_upload(file, username):
-        """Process uploaded PDF file"""
-        if not file.filename or not PDFProcessor.allowed_file(file.filename):
+        """Process uploaded PDF file.
+        Supports both Flask's FileStorage (has .save) and FastAPI's UploadFile (has .file).
+        """
+        if not getattr(file, 'filename', None) or not PDFProcessor.allowed_file(file.filename):
             raise ValueError('Invalid file type')
         
         # Get user directories and save file
         user_dirs = db_manager.get_user_directory(username)
         filename = secure_filename(file.filename)
         filepath = os.path.join(user_dirs['pdfs'], filename)
-        file.save(filepath)
+        # Save depending on interface
+        if hasattr(file, 'save'):
+            file.save(filepath)
+        else:
+            # Assume FastAPI UploadFile
+            file.file.seek(0)
+            with open(filepath, 'wb') as out:
+                out.write(file.file.read())
         
         # Extract text and metadata
         text, page_count = PDFProcessor.extract_text_from_pdf(filepath)
@@ -75,12 +80,8 @@ class PDFProcessor:
         # Split text into chunks
         chunks = PDFProcessor.split_text_into_chunks(text)
         
-        # Add to ChromaDB
+        # Add to database
         db_manager.add_file_to_collection(username, filename, metadata, chunks)
-        # Add to Qdrant
-        ids = [str(uuid.uuid4()) for _ in range(len(chunks))]
-        metadatas = [{**metadata, 'chunk_index': i} for i in range(len(chunks))]
-        qdrant_manager.add_documents(username, chunks, metadatas=metadatas, ids=ids)
         
         # Update user stats
         current_pdf_count = len(db_manager.user_collections[username]['files'])

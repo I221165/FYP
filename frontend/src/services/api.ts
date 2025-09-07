@@ -1,0 +1,165 @@
+import axios from 'axios'
+
+// API Base URL - Update this to match your backend
+const API_BASE_URL = 'http://localhost:5050'
+
+// Create axios instance with default config
+const apiClient = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+})
+
+// Request interceptor to add auth token
+apiClient.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  (error) => {
+    return Promise.reject(error)
+  }
+)
+
+// Response interceptor to handle errors
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      // Token expired or invalid
+      localStorage.removeItem('token')
+      localStorage.removeItem('username')
+      window.location.href = '/login'
+    }
+    return Promise.reject(error)
+  }
+)
+
+// ==================== AUTH APIs ====================
+
+export const authAPI = {
+  // Register new user
+  register: async (username: string, email: string, password: string) => {
+    const response = await apiClient.post('/register', {
+      username,
+      email,
+      password,
+    })
+    return response.data
+  },
+
+  // Login user
+  login: async (username: string, password: string) => {
+    const response = await apiClient.post('/login', {
+      username,
+      password,
+    })
+    return response.data
+  },
+
+  // Verify token
+  verifyToken: async () => {
+    const response = await apiClient.post('/verify-token')
+    return response.data
+  },
+
+  // Logout user
+  logout: async () => {
+    const response = await apiClient.post('/logout')
+    return response.data
+  },
+
+  // Get user stats
+  getUserStats: async () => {
+    const response = await apiClient.get('/user-stats')
+    return response.data
+  },
+}
+
+// ==================== PDF APIs ====================
+
+export const pdfAPI = {
+  // Upload PDF file
+  uploadPDF: async (file: File, username: string) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    formData.append('username', username)
+
+    const response = await apiClient.post('/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
+
+  // List user PDFs
+  listPDFs: async (username: string) => {
+    const response = await apiClient.get(`/list-pdfs/${username}`)
+    return response.data
+  },
+
+  // Get user collections
+  getCollections: async (username: string) => {
+    const response = await apiClient.get(`/collections/${username}`)
+    return response.data
+  },
+
+  // Delete a specific file
+  deleteFile: async (username: string, filename: string) => {
+    const response = await apiClient.post('/delete-file', {
+      username,
+      filename,
+    })
+    return response.data
+  },
+
+  // Delete entire collection
+  deleteCollection: async (username: string) => {
+    const response = await apiClient.post('/delete-collection', {
+      username,
+    })
+    return response.data
+  },
+
+  // Delete all user data
+  deleteUserData: async (username: string) => {
+    const response = await apiClient.post('/delete-user-data', {
+      username,
+    })
+    return response.data
+  },
+}
+
+// ==================== CHATBOT APIs ====================
+
+export const chatAPI = {
+  // Query PDF with a question
+  queryPDF: async (username: string, question: string) => {
+    const response = await apiClient.post('/query', {
+      username,
+      question,
+    })
+    return response.data
+  },
+
+  // Transcribe audio to text
+  transcribeAudio: async (audioFile: Blob) => {
+    const formData = new FormData()
+    formData.append('file', audioFile, 'recording.webm')
+
+    const response = await apiClient.post('/transcribe', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    })
+    return response.data
+  },
+}
+
+export default apiClient
+
