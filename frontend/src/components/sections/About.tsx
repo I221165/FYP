@@ -131,8 +131,11 @@ export default About
 
 
 
+<<<<<<< HEAD
 
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)

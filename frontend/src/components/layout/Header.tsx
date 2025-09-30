@@ -53,6 +53,7 @@ const Header: React.FC = () => {
             ))}
           </nav>
 
+<<<<<<< HEAD
           {/* Right Side Actions */}
           <div className="hidden md:flex items-center space-x-3">
             {/* Track Progress Button */}
@@ -67,6 +68,23 @@ const Header: React.FC = () => {
             {/* Sign In Button */}
             <Button size="sm">
               Sign In
+=======
+          {/* Social Links */}
+          <div className="hidden md:flex items-center space-x-4">
+            {socialLinks.map((social) => (
+              <motion.a
+                key={social.name}
+                href={social.href}
+                whileHover={{ scale: 1.1 }}
+                whileTap={{ scale: 0.95 }}
+                className="text-gray-400 hover:text-primary-600 transition-colors duration-200"
+              >
+                <social.icon className="h-5 w-5" />
+              </motion.a>
+            ))}
+            <Button size="sm">
+              Get Started
+>>>>>>> cbd5ae1 (frontend updated)
             </Button>
           </div>
 
@@ -114,6 +132,7 @@ const Header: React.FC = () => {
                     </a>
                   ))}
                 </div>
+<<<<<<< HEAD
                 <div className="px-3 py-2 space-y-2">
                   <motion.button
                     whileHover={{ scale: 1.02 }}
@@ -124,6 +143,11 @@ const Header: React.FC = () => {
                   </motion.button>
                   <Button size="sm" className="w-full">
                     Sign In
+=======
+                <div className="px-3 py-2">
+                  <Button size="sm" className="w-full">
+                    Get Started
+>>>>>>> cbd5ae1 (frontend updated)
                   </Button>
                 </div>
               </div>
@@ -139,7 +163,10 @@ export default Header
 
 
 
+<<<<<<< HEAD
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)

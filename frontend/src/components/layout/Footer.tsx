@@ -127,9 +127,12 @@ export default Footer
 
 
 
+<<<<<<< HEAD
 
 
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)

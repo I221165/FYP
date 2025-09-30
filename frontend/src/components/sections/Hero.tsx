@@ -138,8 +138,11 @@ export default Hero
 
 
 
+<<<<<<< HEAD
 
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)

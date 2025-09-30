@@ -10,7 +10,10 @@
     "preview": "vite preview"
   },
   "dependencies": {
+<<<<<<< HEAD
     "axios": "^1.12.2",
+=======
+>>>>>>> cbd5ae1 (frontend updated)
     "clsx": "^2.1.1",
     "framer-motion": "^10.18.0",
     "lucide-react": "^0.294.0",
@@ -35,3 +38,4 @@
     "vite": "^5.4.20"
   }
 }
+

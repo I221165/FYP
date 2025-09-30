@@ -246,8 +246,11 @@ export default Contact
 
 
 
+<<<<<<< HEAD
 
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)

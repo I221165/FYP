@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 import React, { useState, useEffect } from 'react'
 import LoginPage from './pages/LoginPage'
 import MainPage from './pages/MainPage'
@@ -47,10 +48,21 @@ function App() {
       setUsername(storedUsername)
       setIsAuthenticated(true)
     }
+=======
+import React, { useState } from 'react'
+import LoginPage from './pages/LoginPage'
+import MainPage from './pages/MainPage'
+
+function App() {
+  const [currentPage, setCurrentPage] = useState<'login' | 'main'>('login')
+
+  const handleLoginSuccess = () => {
+>>>>>>> cbd5ae1 (frontend updated)
     setCurrentPage('main')
   }
 
   const handleSignupSuccess = () => {
+<<<<<<< HEAD
     setCurrentPage('login')
   }
 
@@ -129,6 +141,9 @@ function App() {
 
   const handleLearnMore = () => {
     setCurrentPage('learn-more')
+=======
+    setCurrentPage('main')
+>>>>>>> cbd5ae1 (frontend updated)
   }
 
   return (
@@ -138,6 +153,7 @@ function App() {
           onLoginSuccess={handleLoginSuccess}
           onSignupSuccess={handleSignupSuccess}
         />
+<<<<<<< HEAD
       ) : currentPage === 'chat' ? (
         <ChatPage 
           onBackToMain={handleBackToMain} 
@@ -174,6 +190,10 @@ function App() {
           onSettings={handleSettings}
           onLogout={handleLogout}
         />
+=======
+      ) : (
+        <MainPage />
+>>>>>>> cbd5ae1 (frontend updated)
       )}
     </div>
   )

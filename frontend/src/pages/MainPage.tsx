@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+<<<<<<< HEAD
 import { ArrowRight, MessageCircle, Edit3, Star, Users, Zap, Shield, Globe, ChevronDown, User, Settings, LogOut, ChevronUp, BarChart3, Search, Languages, BookOpen, Mic } from 'lucide-react'
 
 interface MainPageProps {
@@ -37,6 +38,14 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
       document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [showProfileDropdown])
+=======
+import { ArrowRight, MessageCircle, Edit3, Star, Users, Zap, Shield, Globe, ChevronDown } from 'lucide-react'
+
+const MainPage: React.FC = () => {
+  const [currentTextIndex, setCurrentTextIndex] = useState(0)
+  const [isVisible, setIsVisible] = useState(true)
+  const [scrolledText, setScrolledText] = useState('')
+>>>>>>> cbd5ae1 (frontend updated)
 
   const animatedTexts = [
     { main: "AI-Powered Learning", sub: "Revolutionize your education experience" },
@@ -81,6 +90,7 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
 
   const features = [
     {
+<<<<<<< HEAD
       icon: <Search className="w-8 h-8 text-[#4D69B1]" />,
       title: "AI-Powered Understanding",
       description: "Get precise answers from your uploaded notes or the web using advanced AI comprehension."
@@ -99,19 +109,47 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
       icon: <Mic className="w-8 h-8 text-[#4D69B1]" />,
       title: "Voice Interaction",
       description: "Speak or listen — learning made hands-free and natural."
+=======
+      icon: <Zap className="w-8 h-8 text-[#4D69B1]" />,
+      title: "Lightning Fast",
+      description: "Get instant responses and quick learning solutions"
+    },
+    {
+      icon: <Shield className="w-8 h-8 text-[#4D69B1]" />,
+      title: "Secure & Private",
+      description: "Your data is protected with enterprise-grade security"
+    },
+    {
+      icon: <Globe className="w-8 h-8 text-[#4D69B1]" />,
+      title: "Global Access",
+      description: "Learn from anywhere, anytime with our cloud platform"
+    },
+    {
+      icon: <Users className="w-8 h-8 text-[#4D69B1]" />,
+      title: "Community Driven",
+      description: "Join millions of learners worldwide"
+>>>>>>> cbd5ae1 (frontend updated)
     }
   ]
 
   const stats = [
+<<<<<<< HEAD
     { number: "5K+", label: "Students Benefited" },
     { number: "20K+", label: "Questions Answered" },
     { number: "98%", label: "Accuracy Rate" },
     { number: "98%", label: "Satisfaction" }
+=======
+    { number: "1M+", label: "Active Users" },
+    { number: "50M+", label: "Questions Answered" },
+    { number: "99.9%", label: "Uptime" },
+    { number: "150+", label: "Countries" }
+>>>>>>> cbd5ae1 (frontend updated)
   ]
 
   return (
     <div className="min-h-screen bg-white">
       {/* Navigation */}
+<<<<<<< HEAD
       <nav className="fixed top-0 w-full bg-white/95 backdrop-blur-md border-b border-gray-100 z-50 h-16">
         {/* Left Section - EasyLearnAI Logo - Full Window Left */}
         <div className="absolute left-6 top-1/2 transform -translate-y-1/2 flex items-center space-x-2">
@@ -256,6 +294,31 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
           >
             Get Started
           </motion.button>
+=======
+      <nav className="fixed top-0 w-full bg-white/95 backdrop-blur-md border-b border-gray-100 z-50">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center h-16">
+            <div className="flex items-center space-x-2">
+              <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
+                <span className="text-white font-bold text-lg">E</span>
+              </div>
+              <span className="text-xl font-bold text-[#272727]">EasyLearnAI</span>
+            </div>
+            <div className="hidden md:flex items-center space-x-8">
+              <a href="#features" className="text-gray-600 hover:text-[#4D69B1] transition-colors">Features</a>
+              <a href="#about" className="text-gray-600 hover:text-[#4D69B1] transition-colors">About</a>
+              <a href="#contact" className="text-gray-600 hover:text-[#4D69B1] transition-colors">Contact</a>
+            </div>
+            <div className="flex items-center space-x-4">
+              <button className="px-4 py-2 text-[#4D69B1] hover:bg-[#4D69B1]/10 rounded-lg transition-colors">
+                Sign In
+              </button>
+              <button className="px-6 py-2 bg-[#4D69B1] text-white rounded-lg hover:bg-[#3A5A9A] transition-colors">
+                Get Started
+              </button>
+            </div>
+          </div>
+>>>>>>> cbd5ae1 (frontend updated)
         </div>
       </nav>
 
@@ -279,6 +342,7 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
             </motion.div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-12">
+<<<<<<< HEAD
               <motion.button 
                 onClick={onStartChatting}
                 className="group px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl flex items-center space-x-2"
@@ -299,6 +363,18 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
                 <span>Compose Quiz</span>
                 <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
               </motion.button>
+=======
+              <button className="group px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl flex items-center space-x-2">
+                <MessageCircle className="w-6 h-6" />
+                <span>Start Chatting</span>
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </button>
+              <button className="group px-8 py-4 bg-white border-2 border-[#4D69B1] text-[#4D69B1] rounded-xl font-semibold text-lg hover:bg-[#4D69B1] hover:text-white transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl flex items-center space-x-2">
+                <Edit3 className="w-6 h-6" />
+                <span>Compose</span>
+                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              </button>
+>>>>>>> cbd5ae1 (frontend updated)
             </div>
 
             {/* Scroll Indicator */}
@@ -390,6 +466,7 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
             Join thousands of learners who are already experiencing the future of education
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
+<<<<<<< HEAD
             <motion.button 
               onClick={onStartJourney}
               className="px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl"
@@ -406,6 +483,14 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
             >
               Learn More
             </motion.button>
+=======
+            <button className="px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl">
+              Start Your Journey
+            </button>
+            <button className="px-8 py-4 bg-white border-2 border-[#4D69B1] text-[#4D69B1] rounded-xl font-semibold text-lg hover:bg-[#4D69B1] hover:text-white transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-xl">
+              Learn More
+            </button>
+>>>>>>> cbd5ae1 (frontend updated)
           </div>
         </div>
       </section>
@@ -414,8 +499,13 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
       <footer className="bg-black text-white py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
+<<<<<<< HEAD
             {/* Company Info / About Section */}
             <div id="about" className="col-span-1 md:col-span-2 scroll-mt-20">
+=======
+            {/* Company Info */}
+            <div className="col-span-1 md:col-span-2">
+>>>>>>> cbd5ae1 (frontend updated)
               <div className="flex items-center space-x-2 mb-4">
                 <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
                   <span className="text-white font-bold text-lg">E</span>
@@ -466,6 +556,7 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
             </div>
           </div>
 
+<<<<<<< HEAD
           {/* Contact Section */}
           <div id="contact" className="border-t border-gray-800 mt-12 pt-8 scroll-mt-20">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
@@ -511,6 +602,16 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
                 <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">Terms</a>
                 <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">Cookies</a>
               </div>
+=======
+          <div className="border-t border-gray-800 mt-12 pt-8 flex flex-col md:flex-row justify-between items-center">
+            <p className="text-gray-400 text-sm">
+              © 2024 EasyLearnAI. All rights reserved.
+            </p>
+            <div className="flex space-x-6 mt-4 md:mt-0">
+              <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">Privacy</a>
+              <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">Terms</a>
+              <a href="#" className="text-gray-400 hover:text-white text-sm transition-colors">Cookies</a>
+>>>>>>> cbd5ae1 (frontend updated)
             </div>
           </div>
         </div>
@@ -523,7 +624,10 @@ export default MainPage
 
 
 
+<<<<<<< HEAD
 
 
 
 
+=======
+>>>>>>> cbd5ae1 (frontend updated)
