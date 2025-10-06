@@ -1,0 +1,535 @@
+import React, { useState, useRef, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { 
+  ArrowLeft, 
+  Upload, 
+  Send, 
+  Mic, 
+  MicOff, 
+  Volume2, 
+  VolumeX,
+  FileText,
+  Languages,
+  Bot,
+  User,
+  Paperclip,
+  X,
+  Loader2
+} from 'lucide-react'
+import TutorialOverlay from '../components/TutorialOverlay'
+
+interface Message {
+  id: string
+  text: string
+  isUser: boolean
+  timestamp: Date
+  language: 'en' | 'ur'
+  hasVoice?: boolean
+}
+
+interface Document {
+  id: string
+  name: string
+  size: number
+  type: string
+}
+
+interface ChatPageProps {
+  onBackToMain?: () => void
+  isTutorialMode?: boolean
+}
+
+const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = false }) => {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [inputText, setInputText] = useState('')
+  const [isRecording, setIsRecording] = useState(false)
+  const [isPlaying, setIsPlaying] = useState<string | null>(null)
+  const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
+  const [isUploading, setIsUploading] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ur'>('en')
+  const [showTutorial, setShowTutorial] = useState(true) // Force tutorial to show for testing
+  
+  // Debug log
+  useEffect(() => {
+    console.log('ChatPage - isTutorialMode:', isTutorialMode)
+    console.log('ChatPage - showTutorial:', showTutorial)
+    setShowTutorial(isTutorialMode)
+    
+    // Clear localStorage for testing
+    localStorage.removeItem('tutorialCompleted')
+  }, [isTutorialMode])
+  
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  // Welcome message
+  useEffect(() => {
+    const welcomeMessage: Message = {
+      id: '1',
+      text: selectedLanguage === 'en' 
+        ? "Hello! I'm your AI learning assistant. You can upload documents, ask questions in English or Urdu, and I'll help you learn!"
+        : "سلام! میں آپ کا AI تعلیمی معاون ہوں۔ آپ دستاویزات اپ لوڈ کر سکتے ہیں، انگریزی یا اردو میں سوالات پوچھ سکتے ہیں، اور میں آپ کو سیکھنے میں مدد کروں گا!",
+      isUser: false,
+      timestamp: new Date(),
+      language: selectedLanguage
+    }
+    setMessages([welcomeMessage])
+  }, [selectedLanguage])
+
+  const detectLanguage = (text: string): 'en' | 'ur' => {
+    // Simple language detection based on Urdu characters
+    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
+    return urduRegex.test(text) ? 'ur' : 'en'
+  }
+
+  const handleTutorialComplete = () => {
+    setShowTutorial(false)
+    // Store tutorial completion in localStorage
+    localStorage.setItem('tutorialCompleted', 'true')
+  }
+
+  const handleTutorialSkip = () => {
+    setShowTutorial(false)
+    localStorage.setItem('tutorialCompleted', 'true')
+  }
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files
+    if (!files) return
+
+    setIsUploading(true)
+    
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i]
+      const newDoc: Document = {
+        id: Date.now().toString() + i,
+        name: file.name,
+        size: file.size,
+        type: file.type
+      }
+      setUploadedDocs(prev => [...prev, newDoc])
+    }
+    
+    setIsUploading(false)
+  }
+
+  const removeDocument = (docId: string) => {
+    setUploadedDocs(prev => prev.filter(doc => doc.id !== docId))
+  }
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mediaRecorder = new MediaRecorder(stream)
+      mediaRecorderRef.current = mediaRecorder
+
+      const audioChunks: Blob[] = []
+      mediaRecorder.ondataavailable = (event) => {
+        audioChunks.push(event.data)
+      }
+
+      mediaRecorder.onstop = () => {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/wav' })
+        // Here you would typically send the audio to your speech-to-text API
+        console.log('Audio recorded:', audioBlob)
+        setIsRecording(false)
+        stream.getTracks().forEach(track => track.stop())
+      }
+
+      mediaRecorder.start()
+      setIsRecording(true)
+    } catch (error) {
+      console.error('Error starting recording:', error)
+    }
+  }
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const playAudio = (messageId: string) => {
+    if (isPlaying === messageId) {
+      setIsPlaying(null)
+      if (audioRef.current) {
+        audioRef.current.pause()
+      }
+    } else {
+      setIsPlaying(messageId)
+      // Here you would typically use text-to-speech API
+      console.log('Playing audio for message:', messageId)
+      // Simulate audio playback
+      setTimeout(() => setIsPlaying(null), 3000)
+    }
+  }
+
+  const sendMessage = async () => {
+    if (!inputText.trim()) return
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      text: inputText,
+      isUser: true,
+      timestamp: new Date(),
+      language: detectLanguage(inputText)
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    setInputText('')
+    setIsLoading(true)
+
+    // Simulate AI response
+    setTimeout(() => {
+      const botResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: userMessage.language === 'ur' 
+          ? `یہ ایک عمدہ سوال ہے! ${inputText} کے بارے میں، میں آپ کو تفصیلی معلومات فراہم کر سکتا ہوں۔ کیا آپ کچھ اور پوچھنا چاہیں گے؟`
+          : `That's a great question! Regarding "${inputText}", I can provide you with detailed information. Would you like to know more about anything specific?`,
+        isUser: false,
+        timestamp: new Date(),
+        language: userMessage.language
+      }
+      setMessages(prev => [...prev, botResponse])
+      setIsLoading(false)
+    }, 1500)
+  }
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      sendMessage()
+    }
+  }
+
+  return (
+      <div className="min-h-screen bg-[#FBFCFF]">
+        {/* Tutorial Welcome Element */}
+        <div 
+          className="absolute top-20 left-1/2 transform -translate-x-1/2 z-10"
+          data-tutorial="tutorial-welcome"
+        >
+          {isTutorialMode && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-[#4D69B1] text-white px-6 py-3 rounded-lg shadow-lg"
+            >
+              <p className="text-sm font-medium">
+                {selectedLanguage === 'en' 
+                  ? 'Welcome! Let\'s explore the features together'
+                  : 'خوش آمدید! آئیے ایک ساتھ فیچرز کو دیکھتے ہیں'
+                }
+              </p>
+            </motion.div>
+          )}
+        </div>
+
+        {/* Tutorial Completion Element */}
+        <div 
+          className="absolute bottom-20 right-6 z-10"
+          data-tutorial="tutorial-completion"
+        />
+
+        {/* Language Selection Element for Tutorial */}
+        <div 
+          className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-10"
+          data-tutorial="language-selection"
+        />
+
+        {/* Header with Back Button */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-gray-200 sticky top-0 z-50 h-16">
+        {/* Left Section - Back Button and Logo - Full Window Left */}
+        <div className="absolute left-6 top-1/2 transform -translate-y-1/2 flex items-center space-x-4">
+          {/* Back Button */}
+          <motion.button
+            onClick={onBackToMain}
+            className="flex items-center space-x-2 px-4 py-2 text-gray-600 hover:text-[#4D69B1] hover:bg-[#4D69B1]/10 rounded-lg transition-colors"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span className="font-medium text-sm">Back to Home</span>
+          </motion.button>
+          
+          <div className="flex items-center space-x-2">
+            <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
+              <Bot className="w-5 h-5 text-white" />
+            </div>
+            <span className="text-xl font-bold text-[#272727]">AI Chat Assistant</span>
+          </div>
+        </div>
+
+        {/* Right Section - Language Toggle - Full Window Right */}
+        <div className="absolute right-6 top-1/2 transform -translate-y-1/2 flex items-center gap-4">
+          {/* Language Toggle */}
+          <motion.button
+            onClick={() => setSelectedLanguage(prev => prev === 'en' ? 'ur' : 'en')}
+            className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1]/10 hover:bg-[#4D69B1]/20 rounded-lg transition-colors border border-[#4D69B1]/20"
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            data-tutorial="language-toggle"
+          >
+            <Languages className="w-4 h-4 text-[#4D69B1]" />
+            <span className="text-sm font-medium text-[#4D69B1]">
+              {selectedLanguage === 'en' ? 'English' : 'اردو'}
+            </span>
+          </motion.button>
+        </div>
+      </header>
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Document Upload Section */}
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mb-6"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-[#272727] flex items-center space-x-2">
+              <FileText className="w-5 h-5 text-[#4D69B1]" />
+              <span>
+                {selectedLanguage === 'en' ? 'Upload Documents' : 'دستاویزات اپ لوڈ کریں'}
+              </span>
+            </h2>
+            <motion.button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading}
+              className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1] text-white rounded-lg hover:bg-[#3A5A9A] transition-colors disabled:opacity-50"
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.98 }}
+              data-tutorial="upload-area"
+            >
+              {isUploading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4" />
+              )}
+              <span className="text-sm font-medium">
+                {selectedLanguage === 'en' ? 'Upload' : 'اپ لوڈ'}
+              </span>
+            </motion.button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.txt,.md"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+
+          {/* Uploaded Documents */}
+          <AnimatePresence>
+            {uploadedDocs.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="space-y-2"
+              >
+                <p className="text-sm text-gray-600">
+                  {selectedLanguage === 'en' ? 'Uploaded Documents:' : 'اپ لوڈ شدہ دستاویزات:'}
+                </p>
+                {uploadedDocs.map((doc) => (
+                  <motion.div
+                    key={doc.id}
+                    initial={{ opacity: 0, x: -20 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 20 }}
+                    className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                  >
+                    <div className="flex items-center space-x-3">
+                      <Paperclip className="w-4 h-4 text-gray-500" />
+                      <div>
+                        <p className="text-sm font-medium text-gray-900">{doc.name}</p>
+                        <p className="text-xs text-gray-500">
+                          {(doc.size / 1024).toFixed(1)} KB
+                        </p>
+                      </div>
+                    </div>
+                    <motion.button
+                      onClick={() => removeDocument(doc.id)}
+                      className="text-gray-400 hover:text-red-500 transition-colors"
+                      whileHover={{ scale: 1.1 }}
+                      whileTap={{ scale: 0.9 }}
+                    >
+                      <X className="w-4 h-4" />
+                    </motion.button>
+                  </motion.div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        {/* Chat Messages */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 h-[600px] flex flex-col">
+          {/* Messages Area */}
+          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <AnimatePresence>
+              {messages.map((message) => (
+                <motion.div
+                  key={message.id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -20 }}
+                  className={`flex ${message.isUser ? 'justify-end' : 'justify-start'}`}
+                >
+                  <div className={`flex items-start space-x-3 max-w-[80%] ${message.isUser ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                      message.isUser 
+                        ? 'bg-[#4D69B1]' 
+                        : 'bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A]'
+                    }`}>
+                      {message.isUser ? (
+                        <User className="w-4 h-4 text-white" />
+                      ) : (
+                        <Bot className="w-4 h-4 text-white" />
+                      )}
+                    </div>
+                    
+                    <div className={`rounded-2xl px-4 py-3 ${
+                      message.isUser
+                        ? 'bg-[#4D69B1] text-white'
+                        : 'bg-gray-100 text-gray-900'
+                    }`}>
+                      <p className="text-sm leading-relaxed" dir={message.language === 'ur' ? 'rtl' : 'ltr'}>
+                        {message.text}
+                      </p>
+                      
+                      {/* Voice Controls */}
+                      <div className="flex items-center space-x-2 mt-2">
+                        <span className="text-xs opacity-70">
+                          {message.timestamp.toLocaleTimeString()}
+                        </span>
+                        {message.hasVoice && (
+                          <motion.button
+                            onClick={() => playAudio(message.id)}
+                            className="text-xs opacity-70 hover:opacity-100 transition-opacity"
+                            whileHover={{ scale: 1.1 }}
+                            whileTap={{ scale: 0.9 }}
+                          >
+                            {isPlaying === message.id ? (
+                              <VolumeX className="w-3 h-3" />
+                            ) : (
+                              <Volume2 className="w-3 h-3" />
+                            )}
+                          </motion.button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              ))}
+            </AnimatePresence>
+            
+            {isLoading && (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                className="flex justify-start"
+              >
+                <div className="flex items-start space-x-3">
+                  <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] flex items-center justify-center">
+                    <Bot className="w-4 h-4 text-white" />
+                  </div>
+                  <div className="bg-gray-100 rounded-2xl px-4 py-3">
+                    <div className="flex items-center space-x-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-[#4D69B1]" />
+                      <span className="text-sm text-gray-600">
+                        {selectedLanguage === 'en' ? 'Thinking...' : 'سوچ رہا ہوں...'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+            
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Input Area */}
+          <div className="border-t border-gray-200 p-4">
+            <div className="flex items-end space-x-3">
+              {/* Voice Recording Button */}
+              <motion.button
+                onClick={isRecording ? stopRecording : startRecording}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                  isRecording 
+                    ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
+                    : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:shadow-md'
+                }`}
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                data-tutorial="voice-button"
+              >
+                {isRecording ? (
+                  <MicOff className="w-5 h-5" />
+                ) : (
+                  <Mic className="w-5 h-5" />
+                )}
+              </motion.button>
+
+              {/* Text Input */}
+              <div className="flex-1 relative" data-tutorial="question-input-container">
+                <textarea
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  onKeyPress={handleKeyPress}
+                  placeholder={selectedLanguage === 'en' 
+                    ? 'Ask a question about your documents or any topic...' 
+                    : 'اپنے دستاویزات یا کسی بھی موضوع کے بارے میں سوال پوچھیں...'
+                  }
+                  className="w-full px-4 py-3 pr-12 border-2 border-gray-300 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#4D69B1] focus:border-[#4D69B1] transition-all duration-300 hover:border-gray-400"
+                  rows={1}
+                  style={{ minHeight: '48px', maxHeight: '120px' }}
+                  dir={detectLanguage(inputText) === 'ur' ? 'rtl' : 'ltr'}
+                  data-tutorial="question-input"
+                />
+              </div>
+
+              {/* Send Button */}
+              <motion.button
+                onClick={sendMessage}
+                disabled={!inputText.trim() || isLoading}
+                className="w-10 h-10 bg-[#4D69B1] text-white rounded-full flex items-center justify-center hover:bg-[#3A5A9A] transition-all duration-300 shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+              >
+                <Send className="w-5 h-5" />
+              </motion.button>
+            </div>
+            
+            <p className="text-xs text-gray-500 mt-2">
+              {selectedLanguage === 'en' 
+                ? 'Press Enter to send, Shift+Enter for new line. You can ask in English or Urdu!'
+                : 'بھیجنے کے لیے Enter دبائیں، نئی لائن کے لیے Shift+Enter۔ آپ انگریزی یا اردو میں پوچھ سکتے ہیں!'
+              }
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Tutorial Overlay */}
+      <TutorialOverlay
+        isActive={showTutorial}
+        onComplete={handleTutorialComplete}
+        onSkip={handleTutorialSkip}
+        language={selectedLanguage}
+        setSelectedLanguage={setSelectedLanguage}
+      />
+    </div>
+  )
+}
+
+export default ChatPage
