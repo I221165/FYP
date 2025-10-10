@@ -3,19 +3,9 @@ import re
 from datetime import datetime
 from werkzeug.utils import secure_filename
 import pdfplumber
-<<<<<<< HEAD
 from .config import Config
 from .database import db_manager
 from .auth import update_user_stats
-=======
-from config import Config
-from database import db_manager
-from auth import update_user_stats
-from database_qdrant import QdrantManager
-import uuid
-
-qdrant_manager = QdrantManager()
->>>>>>> 190f370 (Changing Vectorized Db for Testing purpose)
 
 class PDFProcessor:
     @staticmethod

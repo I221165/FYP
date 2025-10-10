@@ -85,7 +85,6 @@ def get_router() -> APIRouter:
             if current_user != uname:
                 raise HTTPException(status_code=403, detail='Unauthorized access')
 
-<<<<<<< HEAD
             result = PDFProcessor.process_pdf_upload(file, uname)
             return result
         except HTTPException:
@@ -94,30 +93,6 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             raise HTTPException(status_code=500, detail=f'Failed to process PDF: {str(e)}')
-=======
-        # ======= Chatbot Routes =======
-        @app.route('/query', methods=['POST'])
-        @token_required
-        def query_pdf():
-            try:
-                data = request.get_json() or {}
-                username = data.get('username', '').strip()
-                question = data.get('question', '')
-                use_qdrant = data.get('use_qdrant', True)
-                
-                if not username or not question:
-                    return jsonify({'error': 'Question and username required'}), 400
-                
-                # Verify that the authenticated user is querying their own data
-                if request.current_user != username:
-                    return jsonify({'error': 'Unauthorized access'}), 403
-                
-                result = ChatbotProcessor.query_pdf(username, question, use_qdrant=use_qdrant)
-                return jsonify(result)
-                
-            except Exception as e:
-                return jsonify({'error': f'Failed to query PDF: {str(e)}'}), 500
->>>>>>> 190f370 (Changing Vectorized Db for Testing purpose)
 
     @router.get('/list-pdfs/{username}')
     def list_pdfs(username: str, current_user: str = Depends(get_current_user)):

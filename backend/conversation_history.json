@@ -1,5 +1,4 @@
 {
-<<<<<<< HEAD
   "hehe": [
     {
       "question": "hi",
@@ -20,13 +19,6 @@
       "question": "kya ye paksitani ha or yeh kab ke ha",
       "answer": "Hamza Bin Riaz ka transcript hai, jismein uska Batch \"Fall 2022\" hai, aur uska Roll No. \"22I-1165\" hai. Isse pata chalta hai ki Hamza Bin Riaz ka name hai, aur wah likely Pakistani ha, kyunki uska naam aur transcript ki format Pakistani universities ki tarah hai.",
       "timestamp": "2025-09-07T16:12:52.772339"
-=======
-  "lolo": [
-    {
-      "question": "what is pdf about",
-      "answer": "The PDF is about OpenCL and OpenMP, which are parallel programming models. OpenCL is used for heterogeneous parallel programming, while OpenMP is used for shared-memory parallel programming. The PDF appears to be an assignment related to these topics.",
-      "timestamp": "2025-07-16T17:12:51.751950"
->>>>>>> 190f370 (Changing Vectorized Db for Testing purpose)
     }
   ]
 }
