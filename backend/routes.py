@@ -4,10 +4,40 @@ from .auth import get_current_user, register_user, login_user, get_user_stats, u
 from .pdf_processor import PDFProcessor
 from .chatbot import ChatbotProcessor
 from .database import db_manager
+from .transcriber import Transcriber
+from .translator import Translator
+
+# Initialize translator
+translator_instance = Translator()
 
 
 def get_router() -> APIRouter:
     router = APIRouter()
+
+    # ======= CORS Preflight Handlers =======
+    @router.options('/register')
+    async def register_options():
+        return JSONResponse(content={}, status_code=200)
+    
+    @router.options('/login')
+    async def login_options():
+        return JSONResponse(content={}, status_code=200)
+    
+    @router.options('/verify-token')
+    async def verify_token_options():
+        return JSONResponse(content={}, status_code=200)
+    
+    @router.options('/query')
+    async def query_options():
+        return JSONResponse(content={}, status_code=200)
+    
+    @router.options('/upload')
+    async def upload_options():
+        return JSONResponse(content={}, status_code=200)
+    
+    @router.options('/transcribe')
+    async def transcribe_options():
+        return JSONResponse(content={}, status_code=200)
 
     # ======= Authentication Routes =======
     @router.post('/register')
@@ -129,6 +159,40 @@ def get_router() -> APIRouter:
             return result
         except Exception as e:
             raise HTTPException(status_code=500, detail=f'Failed to query PDF: {str(e)}')
+
+    # ======= Speech-to-Text Route =======
+    @router.post('/transcribe')
+    async def transcribe_audio(
+        file: UploadFile = File(...),
+        current_user: str = Depends(get_current_user)
+    ):
+        try:
+            audio_bytes = await file.read()
+            if not audio_bytes:
+                raise HTTPException(status_code=400, detail='Empty audio file')
+            
+            # Check if audio file is too small (likely just noise)
+            if len(audio_bytes) < 1000:
+                return {'text': '', 'error': 'Audio too short or empty', 'success': False}
+            
+            # Enhanced transcription with noise filtering
+            text = Transcriber.transcribe_audio_bytes(
+                audio_bytes,
+                filename=file.filename or 'audio.webm',
+                mime_type=file.content_type or 'audio/webm',
+                language_hint=None,  # Auto-detect language
+                temperature=0.0      # More consistent results
+            )
+            
+            if not text:
+                return {'text': '', 'error': 'No speech detected or transcription failed', 'success': False}
+            
+            return {'text': text, 'success': True}
+            
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f'Failed to transcribe audio: {str(e)}')
 
     # ======= File Management Routes =======
     @router.post('/delete-file')

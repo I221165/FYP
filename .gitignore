@@ -7,6 +7,9 @@ __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
+conversation_history.json
+user_collection.json
+users/
 
 # Ignore custom or third-party libraries
 /yt_scraper_lib/
