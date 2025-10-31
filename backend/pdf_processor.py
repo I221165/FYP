@@ -84,7 +84,8 @@ class PDFProcessor:
         db_manager.add_file_to_collection(username, filename, metadata, chunks)
         
         # Update user stats
-        current_pdf_count = len(db_manager.user_collections[username]['files'])
+        files = db_manager.get_user_files(username)
+        current_pdf_count = len(files)
         update_user_stats(username, pdf_count=current_pdf_count)
         
         return {

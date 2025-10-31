@@ -106,12 +106,9 @@ export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent }
 
 
 
-<<<<<<< HEAD
 
 
 
 
 
 
-=======
->>>>>>> cbd5ae1 (frontend updated)

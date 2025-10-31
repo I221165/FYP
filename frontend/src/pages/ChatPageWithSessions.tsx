@@ -1,0 +1,826 @@
+import React, { useState, useRef, useEffect } from 'react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { 
+  ArrowLeft, 
+  Upload, 
+  Send, 
+  Mic, 
+  MicOff, 
+  Volume2, 
+  VolumeX,
+  FileText,
+  Languages,
+  Bot,
+  User,
+  Paperclip,
+  X,
+  Loader2,
+  Plus,
+  MessageSquare,
+  MoreVertical,
+  Edit3,
+  Trash2,
+  ChevronLeft,
+  ChevronRight
+} from 'lucide-react'
+import TutorialOverlay from '../components/TutorialOverlay'
+import { pdfAPI, chatAPI } from '../services/api'
+
+interface Message {
+  id: string
+  text: string
+  isUser: boolean
+  timestamp: Date
+  language: 'en' | 'ur'
+  hasVoice?: boolean
+}
+
+interface Document {
+  id: string
+  name: string
+  size: number
+  type: string
+}
+
+interface ChatSession {
+  session_id: string
+  session_name: string
+  created_at: string
+  updated_at: string
+  message_count: number
+}
+
+interface ChatPageProps {
+  onBackToMain?: () => void
+  isTutorialMode?: boolean
+}
+
+const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = false }) => {
+  const [messages, setMessages] = useState<Message[]>([])
+  const [inputText, setInputText] = useState('')
+  const [isRecording, setIsRecording] = useState(false)
+  const [isPlaying, setIsPlaying] = useState<string | null>(null)
+  const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
+  const [isUploading, setIsUploading] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ur'>('en')
+  const [showTutorial, setShowTutorial] = useState(true)
+  const [error, setError] = useState('')
+  const [username, setUsername] = useState('')
+  
+  // Chat session states
+  const [chatSessions, setChatSessions] = useState<ChatSession[]>([])
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
+  const [isCreatingSession, setIsCreatingSession] = useState(false)
+  const [newSessionName, setNewSessionName] = useState('')
+  const [showSessionSidebar, setShowSessionSidebar] = useState(true)
+  
+  // Get username from localStorage
+  useEffect(() => {
+    const storedUsername = localStorage.getItem('username')
+    if (storedUsername) {
+      setUsername(storedUsername)
+      fetchUploadedFiles(storedUsername)
+      fetchChatSessions(storedUsername)
+    }
+  }, [])
+
+  // Fetch chat sessions
+  const fetchChatSessions = async (user: string) => {
+    try {
+      const response = await chatAPI.getChatSessions()
+      setChatSessions(response.sessions || [])
+      
+      // Set first session as active if no active session
+      if (response.sessions && response.sessions.length > 0 && !activeSessionId) {
+        setActiveSessionId(response.sessions[0].session_id)
+        loadSessionMessages(response.sessions[0].session_id)
+      }
+    } catch (err) {
+      console.error('Failed to fetch chat sessions:', err)
+    }
+  }
+
+  // Load messages for a specific session
+  const loadSessionMessages = async (sessionId: string) => {
+    try {
+      const response = await chatAPI.getSessionMessages(sessionId)
+      const formattedMessages: Message[] = response.messages.map((msg: any, index: number) => ({
+        id: `${sessionId}_${index}`,
+        text: msg.question,
+        isUser: true,
+        timestamp: new Date(msg.timestamp),
+        language: detectLanguage(msg.question)
+      })).concat(response.messages.map((msg: any, index: number) => ({
+        id: `${sessionId}_${index}_answer`,
+        text: msg.answer,
+        isUser: false,
+        timestamp: new Date(msg.timestamp),
+        language: detectLanguage(msg.answer)
+      })))
+      
+      // Sort by timestamp
+      formattedMessages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+      setMessages(formattedMessages)
+    } catch (err) {
+      console.error('Failed to load session messages:', err)
+    }
+  }
+
+  // Create new chat session
+  const createNewSession = async () => {
+    if (!newSessionName.trim()) return
+    
+    try {
+      const response = await chatAPI.createChatSession(newSessionName.trim())
+      setChatSessions(prev => [response, ...prev])
+      setActiveSessionId(response.session_id)
+      setMessages([])
+      setNewSessionName('')
+      setIsCreatingSession(false)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to create chat session')
+    }
+  }
+
+  // Delete chat session
+  const deleteSession = async (sessionId: string) => {
+    try {
+      await chatAPI.deleteChatSession(sessionId)
+      setChatSessions(prev => prev.filter(s => s.session_id !== sessionId))
+      
+      // If deleted session was active, switch to another session
+      if (activeSessionId === sessionId) {
+        const remainingSessions = chatSessions.filter(s => s.session_id !== sessionId)
+        if (remainingSessions.length > 0) {
+          setActiveSessionId(remainingSessions[0].session_id)
+          loadSessionMessages(remainingSessions[0].session_id)
+        } else {
+          setActiveSessionId(null)
+          setMessages([])
+        }
+      }
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to delete chat session')
+    }
+  }
+
+  // Switch to a different session
+  const switchToSession = (sessionId: string) => {
+    setActiveSessionId(sessionId)
+    loadSessionMessages(sessionId)
+  }
+
+  // Fetch uploaded PDF files
+  const fetchUploadedFiles = async (user: string) => {
+    try {
+      const response = await pdfAPI.listPDFs(user)
+      const files = response.files.map((file: any, index: number) => ({
+        id: `${file.filename}_${index}`,
+        name: file.filename,
+        size: 0,
+        type: 'application/pdf'
+      }))
+      setUploadedDocs(files)
+    } catch (err) {
+      console.error('Failed to fetch uploaded files:', err)
+    }
+  }
+  
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  // Welcome message for new sessions
+  useEffect(() => {
+    if (activeSessionId && messages.length === 0) {
+      const welcomeMessage: Message = {
+        id: 'welcome',
+        text: selectedLanguage === 'en' 
+          ? "Hello! I'm your AI learning assistant. You can upload documents, ask questions in English or Urdu, and I'll help you learn!"
+          : "سلام! میں آپ کا AI تعلیمی معاون ہوں۔ آپ دستاویزات اپ لوڈ کر سکتے ہیں، انگریزی یا اردو میں سوالات پوچھ سکتے ہیں، اور میں آپ کو سیکھنے میں مدد کروں گا!",
+        isUser: false,
+        timestamp: new Date(),
+        language: selectedLanguage
+      }
+      setMessages([welcomeMessage])
+    }
+  }, [activeSessionId, selectedLanguage])
+
+  const detectLanguage = (text: string): 'en' | 'ur' => {
+    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
+    return urduRegex.test(text) ? 'ur' : 'en'
+  }
+
+  const handleTutorialComplete = () => {
+    setShowTutorial(false)
+    localStorage.setItem('tutorialCompleted', 'true')
+  }
+
+  const handleTutorialSkip = () => {
+    setShowTutorial(false)
+    localStorage.setItem('tutorialCompleted', 'true')
+  }
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files
+    if (!files || !username) return
+
+    setIsUploading(true)
+    setError('')
+    
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        await pdfAPI.uploadPDF(file, username)
+        
+        const newDoc: Document = {
+          id: Date.now().toString() + i,
+          name: file.name,
+          size: file.size,
+          type: file.type
+        }
+        setUploadedDocs(prev => [...prev, newDoc])
+      }
+      
+      await fetchUploadedFiles(username)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to upload file')
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const removeDocument = async (docId: string) => {
+    if (!username) return
+    
+    const doc = uploadedDocs.find(d => d.id === docId)
+    if (!doc) return
+    
+    try {
+      await pdfAPI.deleteFile(username, doc.name)
+      setUploadedDocs(prev => prev.filter(d => d.id !== docId))
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to delete file')
+    }
+  }
+
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' })
+      mediaRecorderRef.current = mediaRecorder
+
+      const audioChunks: Blob[] = []
+      mediaRecorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunks.push(event.data)
+        }
+      }
+
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' })
+        
+        try {
+          const response = await chatAPI.transcribeAudio(audioBlob)
+          
+          if (response.success && response.text) {
+            const transcribedText = response.text.trim()
+            if (transcribedText.length > 0) {
+              setInputText(prev => prev ? `${prev} ${transcribedText}` : transcribedText)
+            } else {
+              setError('No speech detected. Please try speaking clearly.')
+            }
+          } else {
+            const errorMsg = response.error || 'Transcription failed. Please try again.'
+            setError(errorMsg)
+          }
+        } catch (err: any) {
+          setError(err.response?.data?.detail || 'Transcription failed')
+        }
+        
+        setIsRecording(false)
+        stream.getTracks().forEach(track => track.stop())
+      }
+
+      mediaRecorder.start(250)
+      setIsRecording(true)
+    } catch (error) {
+      console.error('Error starting recording:', error)
+      setError('Microphone access denied')
+    }
+  }
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      mediaRecorderRef.current.stop()
+    }
+  }
+
+  const playAudio = (messageId: string) => {
+    if (isPlaying === messageId) {
+      setIsPlaying(null)
+      if (audioRef.current) {
+        audioRef.current.pause()
+      }
+    } else {
+      setIsPlaying(messageId)
+      console.log('Playing audio for message:', messageId)
+      setTimeout(() => setIsPlaying(null), 3000)
+    }
+  }
+
+  const sendMessage = async () => {
+    if (!inputText.trim() || !username || !activeSessionId) return
+
+    const userMessage: Message = {
+      id: Date.now().toString(),
+      text: inputText,
+      isUser: true,
+      timestamp: new Date(),
+      language: detectLanguage(inputText)
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    const question = inputText
+    setInputText('')
+    setIsLoading(true)
+    setError('')
+
+    try {
+      const response = await chatAPI.sendMessageToSession(activeSessionId, question)
+      
+      const botResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: response.answer || 'No response from AI',
+        isUser: false,
+        timestamp: new Date(),
+        language: detectLanguage(response.answer || '')
+      }
+      
+      setMessages(prev => [...prev, botResponse])
+      
+      // Refresh chat sessions to update message count
+      fetchChatSessions(username)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to get response from AI')
+      
+      const errorResponse: Message = {
+        id: (Date.now() + 1).toString(),
+        text: 'Sorry, I encountered an error processing your question. Please try again.',
+        isUser: false,
+        timestamp: new Date(),
+        language: 'en'
+      }
+      setMessages(prev => [...prev, errorResponse])
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      sendMessage()
+    }
+  }
+
+  const activeSession = chatSessions.find(s => s.session_id === activeSessionId)
+
+  return (
+    <div className="min-h-screen bg-[#FBFCFF] flex">
+      {/* Chat Session Sidebar */}
+      <AnimatePresence>
+        {showSessionSidebar && (
+          <motion.div
+            initial={{ width: 0, opacity: 0 }}
+            animate={{ width: 300, opacity: 1 }}
+            exit={{ width: 0, opacity: 0 }}
+            className="bg-white border-r border-gray-200 flex flex-col"
+          >
+            {/* Sidebar Header */}
+            <div className="p-4 border-b border-gray-200">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-[#272727]">Chat Sessions</h2>
+                <button
+                  onClick={() => setShowSessionSidebar(false)}
+                  className="p-1 hover:bg-gray-100 rounded"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+              </div>
+              
+              {/* New Chat Button */}
+              <motion.button
+                onClick={() => setIsCreatingSession(true)}
+                className="w-full flex items-center space-x-2 px-4 py-2 bg-[#4D69B1] text-white rounded-lg hover:bg-[#3A5A9A] transition-colors"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <Plus className="w-4 h-4" />
+                <span className="font-medium">New Chat</span>
+              </motion.button>
+            </div>
+
+            {/* Session List */}
+            <div className="flex-1 overflow-y-auto p-2">
+              <AnimatePresence>
+                {isCreatingSession && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="p-3 bg-gray-50 rounded-lg mb-2"
+                  >
+                    <input
+                      type="text"
+                      value={newSessionName}
+                      onChange={(e) => setNewSessionName(e.target.value)}
+                      placeholder="Enter chat name..."
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D69B1]"
+                      onKeyPress={(e) => e.key === 'Enter' && createNewSession()}
+                      autoFocus
+                    />
+                    <div className="flex space-x-2 mt-2">
+                      <button
+                        onClick={createNewSession}
+                        className="px-3 py-1 bg-[#4D69B1] text-white rounded text-sm hover:bg-[#3A5A9A]"
+                      >
+                        Create
+                      </button>
+                      <button
+                        onClick={() => {
+                          setIsCreatingSession(false)
+                          setNewSessionName('')
+                        }}
+                        className="px-3 py-1 bg-gray-300 text-gray-700 rounded text-sm hover:bg-gray-400"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {chatSessions.map((session) => (
+                <motion.div
+                  key={session.session_id}
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className={`p-3 rounded-lg mb-2 cursor-pointer transition-colors ${
+                    activeSessionId === session.session_id
+                      ? 'bg-[#4D69B1] text-white'
+                      : 'bg-gray-50 hover:bg-gray-100'
+                  }`}
+                  onClick={() => switchToSession(session.session_id)}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <MessageSquare className="w-4 h-4 flex-shrink-0" />
+                        <p className="font-medium truncate">{session.session_name}</p>
+                      </div>
+                      <p className={`text-xs mt-1 ${
+                        activeSessionId === session.session_id ? 'text-white/70' : 'text-gray-500'
+                      }`}>
+                        {session.message_count} messages
+                      </p>
+                    </div>
+                    
+                    {activeSessionId === session.session_id && (
+                      <div className="flex items-center space-x-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            deleteSession(session.session_id)
+                          }}
+                          className="p-1 hover:bg-white/20 rounded"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </motion.div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Main Chat Area */}
+      <div className="flex-1 flex flex-col">
+        {/* Header */}
+        <header className="bg-white/95 backdrop-blur-md border-b border-gray-200 sticky top-0 z-50 h-16">
+          <div className="flex items-center justify-between h-full px-6">
+            <div className="flex items-center space-x-4">
+              {!showSessionSidebar && (
+                <button
+                  onClick={() => setShowSessionSidebar(true)}
+                  className="p-2 hover:bg-gray-100 rounded"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              )}
+              
+              <motion.button
+                onClick={onBackToMain}
+                className="flex items-center space-x-2 px-4 py-2 text-gray-600 hover:text-[#4D69B1] hover:bg-[#4D69B1]/10 rounded-lg transition-colors"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span className="font-medium text-sm">Back to Home</span>
+              </motion.button>
+              
+              <div className="flex items-center space-x-2">
+                <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
+                  <Bot className="w-5 h-5 text-white" />
+                </div>
+                <span className="text-xl font-bold text-[#272727]">
+                  {activeSession?.session_name || 'AI Chat Assistant'}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4">
+              <motion.button
+                onClick={() => setSelectedLanguage(prev => prev === 'en' ? 'ur' : 'en')}
+                className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1]/10 hover:bg-[#4D69B1]/20 rounded-lg transition-colors border border-[#4D69B1]/20"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <Languages className="w-4 h-4 text-[#4D69B1]" />
+                <span className="text-sm font-medium text-[#4D69B1]">
+                  {selectedLanguage === 'en' ? 'English' : 'اردو'}
+                </span>
+              </motion.button>
+            </div>
+          </div>
+        </header>
+
+        <div className="flex-1 overflow-hidden flex flex-col">
+          {/* Error Display */}
+          {error && (
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 mx-6 mt-4 rounded-lg flex items-center justify-between"
+            >
+              <span>{error}</span>
+              <button onClick={() => setError('')} className="text-red-500 hover:text-red-700">
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          )}
+
+          {/* Document Upload Section */}
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-white mx-6 mt-4 rounded-2xl shadow-sm border border-gray-200 p-6"
+          >
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-lg font-semibold text-[#272727] flex items-center space-x-2">
+                <FileText className="w-5 h-5 text-[#4D69B1]" />
+                <span>
+                  {selectedLanguage === 'en' ? 'Upload Documents' : 'دستاویزات اپ لوڈ کریں'}
+                </span>
+              </h2>
+              <motion.button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1] text-white rounded-lg hover:bg-[#3A5A9A] transition-colors disabled:opacity-50"
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                {isUploading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                <span className="text-sm font-medium">
+                  {selectedLanguage === 'en' ? 'Upload' : 'اپ لوڈ'}
+                </span>
+              </motion.button>
+            </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.doc,.docx,.txt,.md"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+
+            <AnimatePresence>
+              {uploadedDocs.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="space-y-2"
+                >
+                  <p className="text-sm text-gray-600">
+                    {selectedLanguage === 'en' ? 'Uploaded Documents:' : 'اپ لوڈ شدہ دستاویزات:'}
+                  </p>
+                  {uploadedDocs.map((doc) => (
+                    <motion.div
+                      key={doc.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: 20 }}
+                      className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <Paperclip className="w-4 h-4 text-gray-500" />
+                        <div>
+                          <p className="text-sm font-medium text-gray-900">{doc.name}</p>
+                          <p className="text-xs text-gray-500">
+                            {(doc.size / 1024).toFixed(1)} KB
+                          </p>
+                        </div>
+                      </div>
+                      <motion.button
+                        onClick={() => removeDocument(doc.id)}
+                        className="text-gray-400 hover:text-red-500 transition-colors"
+                        whileHover={{ scale: 1.1 }}
+                        whileTap={{ scale: 0.9 }}
+                      >
+                        <X className="w-4 h-4" />
+                      </motion.button>
+                    </motion.div>
+                  ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </motion.div>
+
+          {/* Chat Messages */}
+          <div className="bg-white mx-6 mt-4 rounded-2xl shadow-sm border border-gray-200 flex-1 flex flex-col">
+            {/* Messages Area */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <AnimatePresence>
+                {messages.map((message) => (
+                  <motion.div
+                    key={message.id}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -20 }}
+                    className={`flex ${message.isUser ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div className={`flex items-start space-x-3 max-w-[80%] ${message.isUser ? 'flex-row-reverse space-x-reverse' : ''}`}>
+                      <div className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                        message.isUser 
+                          ? 'bg-[#4D69B1]' 
+                          : 'bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A]'
+                      }`}>
+                        {message.isUser ? (
+                          <User className="w-4 h-4 text-white" />
+                        ) : (
+                          <Bot className="w-4 h-4 text-white" />
+                        )}
+                      </div>
+                      
+                      <div className={`rounded-2xl px-4 py-3 ${
+                        message.isUser
+                          ? 'bg-[#4D69B1] text-white'
+                          : 'bg-gray-100 text-gray-900'
+                      }`}>
+                        <p className="text-sm leading-relaxed" dir={message.language === 'ur' ? 'rtl' : 'ltr'}>
+                          {message.text}
+                        </p>
+                        
+                        <div className="flex items-center space-x-2 mt-2">
+                          <span className="text-xs opacity-70">
+                            {message.timestamp.toLocaleTimeString()}
+                          </span>
+                          {message.hasVoice && (
+                            <motion.button
+                              onClick={() => playAudio(message.id)}
+                              className="text-xs opacity-70 hover:opacity-100 transition-opacity"
+                              whileHover={{ scale: 1.1 }}
+                              whileTap={{ scale: 0.9 }}
+                            >
+                              {isPlaying === message.id ? (
+                                <VolumeX className="w-3 h-3" />
+                              ) : (
+                                <Volume2 className="w-3 h-3" />
+                              )}
+                            </motion.button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+              
+              {isLoading && (
+                <motion.div
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="flex justify-start"
+                >
+                  <div className="flex items-start space-x-3">
+                    <div className="w-8 h-8 rounded-full bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] flex items-center justify-center">
+                      <Bot className="w-4 h-4 text-white" />
+                    </div>
+                    <div className="bg-gray-100 rounded-2xl px-4 py-3">
+                      <div className="flex items-center space-x-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#4D69B1]" />
+                        <span className="text-sm text-gray-600">
+                          {selectedLanguage === 'en' ? 'Thinking...' : 'سوچ رہا ہوں...'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+              
+              <div ref={messagesEndRef} />
+            </div>
+
+            {/* Input Area */}
+            <div className="border-t border-gray-200 p-4">
+              <div className="flex items-end space-x-3">
+                <motion.button
+                  onClick={isRecording ? stopRecording : startRecording}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                    isRecording 
+                      ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
+                      : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:shadow-md'
+                  }`}
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  {isRecording ? (
+                    <MicOff className="w-5 h-5" />
+                  ) : (
+                    <Mic className="w-5 h-5" />
+                  )}
+                </motion.button>
+
+                <div className="flex-1 relative">
+                  <textarea
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyPress={handleKeyPress}
+                    placeholder={selectedLanguage === 'en' 
+                      ? 'Ask a question about your documents or any topic...' 
+                      : 'اپنے دستاویزات یا کسی بھی موضوع کے بارے میں سوال پوچھیں...'
+                    }
+                    className="w-full px-4 py-3 pr-12 border-2 border-gray-300 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-[#4D69B1] focus:border-[#4D69B1] transition-all duration-300 hover:border-gray-400"
+                    rows={1}
+                    style={{ minHeight: '48px', maxHeight: '120px' }}
+                    dir={detectLanguage(inputText) === 'ur' ? 'rtl' : 'ltr'}
+                    disabled={!activeSessionId}
+                  />
+                </div>
+
+                <motion.button
+                  onClick={sendMessage}
+                  disabled={!inputText.trim() || isLoading || !activeSessionId}
+                  className="w-10 h-10 bg-[#4D69B1] text-white rounded-full flex items-center justify-center hover:bg-[#3A5A9A] transition-all duration-300 shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  <Send className="w-5 h-5" />
+                </motion.button>
+              </div>
+              
+              <p className="text-xs text-gray-500 mt-2">
+                {selectedLanguage === 'en' 
+                  ? 'Press Enter to send, Shift+Enter for new line. You can ask in English or Urdu!'
+                  : 'بھیجنے کے لیے Enter دبائیں، نئی لائن کے لیے Shift+Enter۔ آپ انگریزی یا اردو میں پوچھ سکتے ہیں!'
+                }
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tutorial Overlay */}
+      <TutorialOverlay
+        isActive={showTutorial}
+        onComplete={handleTutorialComplete}
+        onSkip={handleTutorialSkip}
+        language={selectedLanguage}
+        setSelectedLanguage={setSelectedLanguage}
+      />
+    </div>
+  )
+}
+
+export default ChatPageWithSessions
+
+
+
+

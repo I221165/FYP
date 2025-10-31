@@ -38,12 +38,9 @@ export default HomePage
 
 
 
-<<<<<<< HEAD
 
 
 
 
 
 
-=======
->>>>>>> cbd5ae1 (frontend updated)

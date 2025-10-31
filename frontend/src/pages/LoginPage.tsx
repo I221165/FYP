@@ -1,15 +1,11 @@
 import React, { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Mail, Lock, Eye, EyeOff, CheckCircle, User } from 'lucide-react'
-<<<<<<< HEAD
 import { authAPI } from '../services/api'
-=======
->>>>>>> cbd5ae1 (frontend updated)
 
 interface LoginPageProps {
   onLoginSuccess?: () => void
   onSignupSuccess?: () => void
-<<<<<<< HEAD
   initialMode?: 'change-password'
 }
 
@@ -22,29 +18,14 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess, 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
-=======
-}
-
-const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }) => {
-  const [isSignUp, setIsSignUp] = useState(false)
-  const [isForgotPassword, setIsForgotPassword] = useState(false)
-  const [isVerificationCode, setIsVerificationCode] = useState(false)
-  const [isCreatePassword, setIsCreatePassword] = useState(false)
-  const [showPassword, setShowPassword] = useState(false)
-  const [email, setEmail] = useState('user@easylearnai.com')
-  const [password, setPassword] = useState('')
->>>>>>> cbd5ae1 (frontend updated)
   const [fullName, setFullName] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [verificationCode, setVerificationCode] = useState(['', '', '', '', '', ''])
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
-<<<<<<< HEAD
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-=======
->>>>>>> cbd5ae1 (frontend updated)
   
   // Animation states
   const [currentTextIndex, setCurrentTextIndex] = useState(0)
@@ -77,7 +58,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
   }
 
   const handleCreatePasswordSuccess = () => {
-<<<<<<< HEAD
     // After creating new password, go back to main page or login
     if (initialMode === 'change-password') {
       // If accessed from settings, go back to main page
@@ -170,25 +150,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
       setError(err.response?.data?.detail || 'Registration failed. Please try again.')
     } finally {
       setLoading(false)
-=======
-    // After creating new password, go back to login
-    setIsCreatePassword(false)
-    setIsForgotPassword(false)
-    setIsVerificationCode(false)
-  }
-
-  const handleLogin = () => {
-    // Simulate login success
-    if (onLoginSuccess) {
-      onLoginSuccess()
-    }
-  }
-
-  const handleSignup = () => {
-    // Simulate signup success
-    if (onSignupSuccess) {
-      onSignupSuccess()
->>>>>>> cbd5ae1 (frontend updated)
     }
   }
 
@@ -215,16 +176,11 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
     <div className="h-screen flex overflow-hidden" style={{ background: '#FBFCFF' }}>
       {/* Left Side - Login Form */}
       <div className="w-1/2 flex flex-col bg-white justify-between">
-<<<<<<< HEAD
           {/* Logo and Navigation */}
-=======
-          {/* Logo and Back Navigation */}
->>>>>>> cbd5ae1 (frontend updated)
         <div className="w-full h-16 flex items-center justify-between px-8 pt-4">
             <div className="w-[141px] h-[48px] flex items-center gap-2.5">
               <Logo />
             </div>
-<<<<<<< HEAD
             
             {/* Back to sign in button - only show when in forgot password/verification/create password mode */}
             {(isForgotPassword || isVerificationCode || isCreatePassword) && (
@@ -252,24 +208,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
               >
                 {initialMode === 'change-password' ? 'Back to Home' : 'Back to sign in'}
               </motion.button>
-=======
-          {(isForgotPassword || isVerificationCode || isCreatePassword) && (
-              <button
-                onClick={() => {
-                if (isCreatePassword) {
-                  setIsCreatePassword(false)
-                } else if (isVerificationCode) {
-                  setIsVerificationCode(false)
-                } else {
-                  setIsForgotPassword(false)
-                  setIsSignUp(false)
-                }
-                }}
-              className="text-base font-semibold text-[#272727] leading-[150%] tracking-[-0.01em] underline font-manrope hover:text-[#4D69B1] transition-all duration-300 ease-out transform hover:scale-105 active:scale-95 px-2 py-1 rounded-md hover:bg-[#4D69B1]/10"
-              >
-                Back to sign in
-              </button>
->>>>>>> cbd5ae1 (frontend updated)
             )}
           </div>
 
@@ -279,19 +217,12 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
             {/* Header */}
             <div className="flex flex-col gap-1.5 text-center">
               <h1 className="text-2xl font-bold text-[#272727] leading-[130%] tracking-[-0.01em] font-manrope">
-<<<<<<< HEAD
                   {isCreatePassword && initialMode === 'change-password' ? 'Change password' : isCreatePassword ? 'Create new password' : isForgotPassword ? 'Forgot password' : isSignUp ? 'Create your account' : 'Welcome back 👋🏻'}
               </h1>
               <p className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
                   {isCreatePassword && initialMode === 'change-password'
                     ? 'Please enter your new password.' 
                     : isCreatePassword 
-=======
-                  {isCreatePassword ? 'Create new password' : isForgotPassword ? 'Forgot password' : isSignUp ? 'Create your account' : 'Welcome back 👋🏻'}
-              </h1>
-              <p className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
-                  {isCreatePassword 
->>>>>>> cbd5ae1 (frontend updated)
                     ? 'Please enter the password to setup new.' 
                     : isForgotPassword 
                   ? 'Enter the email address to recover password.' 
@@ -458,11 +389,7 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                         className="w-full h-[45px] bg-[#4D69B1] rounded-[10px] flex items-center justify-center transition-all duration-300 ease-out transform hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl hover:shadow-[#4D69B1]/25 relative overflow-hidden group">
                         <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
                         <span className="relative z-10 text-sm font-medium text-white leading-[150%] tracking-[-0.01em] font-manrope">
-<<<<<<< HEAD
                           {initialMode === 'change-password' ? 'Update Password' : 'Confirm create'}
-=======
-                          Confirm create
->>>>>>> cbd5ae1 (frontend updated)
                         </span>
                       </button>
                     </motion.div>
@@ -512,33 +439,19 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                     transition={{ duration: 0.3 }}
                     className="flex flex-col gap-4"
                   >
-<<<<<<< HEAD
                     {/* Username Field */}
                     <div className="flex flex-col gap-1.5">
                       <label className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
                         Username
-=======
-                    {/* Full Name Field */}
-                    <div className="flex flex-col gap-1.5">
-                      <label className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
-                        Full name
->>>>>>> cbd5ae1 (frontend updated)
                       </label>
                       <div className="relative h-[45px] bg-[#FBFCFF] border border-[#EDEDED] rounded-[10px] flex items-center px-3.5 gap-3">
                         <User className="w-5 h-5 text-[#272727]" />
                         <input
                           type="text"
-<<<<<<< HEAD
                           value={username}
                           onChange={(e) => setUsername(e.target.value)}
                           className="flex-1 text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] bg-transparent outline-none font-manrope"
                           placeholder="Enter your username"
-=======
-                          value={fullName}
-                          onChange={(e) => setFullName(e.target.value)}
-                          className="flex-1 text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] bg-transparent outline-none font-manrope"
-                          placeholder="Enter your full name"
->>>>>>> cbd5ae1 (frontend updated)
                         />
                       </div>
                     </div>
@@ -606,7 +519,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                       </div>
                     </div>
 
-<<<<<<< HEAD
                     {/* Error/Success Messages */}
                     {error && (
                       <div className="text-sm text-red-600 text-center bg-red-50 py-2 px-3 rounded-lg">
@@ -627,15 +539,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                         <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
                         <span className="relative z-10 text-sm font-medium text-white leading-[150%] tracking-[-0.01em] font-manrope">
                         {loading ? 'Creating account...' : 'Continue'}
-=======
-                    {/* Continue Button */}
-                      <button 
-                        onClick={handleSignup}
-                        className="w-full h-[45px] bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] hover:from-[#3A5A9A] hover:to-[#2E4A7A] rounded-[10px] flex items-center justify-center transition-all duration-300 ease-out transform hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl hover:shadow-[#4D69B1]/25 relative overflow-hidden group">
-                        <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
-                        <span className="relative z-10 text-sm font-medium text-white leading-[150%] tracking-[-0.01em] font-manrope">
-                        Continue
->>>>>>> cbd5ae1 (frontend updated)
                       </span>
                     </button>
                   </motion.div>
@@ -648,7 +551,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                     transition={{ duration: 0.3 }}
                     className="flex flex-col gap-2"
                   >
-<<<<<<< HEAD
                     {/* Username Field */}
                     <div className="flex flex-col gap-1.5">
                       <label className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
@@ -662,21 +564,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                           onChange={(e) => setUsername(e.target.value)}
                           className="flex-1 text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] bg-transparent outline-none font-manrope"
                           placeholder="Enter your username"
-=======
-                    {/* Email Field */}
-                    <div className="flex flex-col gap-1.5">
-                      <label className="text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] font-manrope">
-                        Email address
-                      </label>
-                      <div className="relative h-[45px] bg-[#FBFCFF] border border-[#EDEDED] rounded-[10px] flex items-center px-3.5 gap-3">
-                        <Mail className="w-5 h-5 text-[#272727]" />
-                        <input
-                          type="email"
-                          value={email}
-                          onChange={(e) => setEmail(e.target.value)}
-                          className="flex-1 text-sm font-medium text-[#272727] leading-[150%] tracking-[-0.01em] bg-transparent outline-none font-manrope"
-                          placeholder="Enter your email"
->>>>>>> cbd5ae1 (frontend updated)
                         />
                       </div>
                     </div>
@@ -704,7 +591,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                       </div>
                     </div>
 
-<<<<<<< HEAD
                       {/* Error/Success Messages */}
                       {error && (
                         <div className="text-sm text-red-600 text-center bg-red-50 py-2 px-3 rounded-lg">
@@ -717,8 +603,6 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                         </div>
                       )}
 
-=======
->>>>>>> cbd5ae1 (frontend updated)
                       {/* Login Button and Forget Password Link */}
                       <div className="flex items-center justify-between">
                       <button 
@@ -729,18 +613,11 @@ const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess, onSignupSuccess }
                       </button>
                         <button 
                           onClick={handleLogin}
-<<<<<<< HEAD
                           disabled={loading}
                           className="w-[188px] h-[45px] bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] hover:from-[#3A5A9A] hover:to-[#2E4A7A] rounded-[10px] flex items-center justify-center transition-all duration-300 ease-out transform hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl hover:shadow-[#4D69B1]/25 relative overflow-hidden group disabled:opacity-50 disabled:cursor-not-allowed">
                           <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
                           <span className="relative z-10 text-sm font-medium text-white leading-[150%] tracking-[-0.01em] font-manrope">
                           {loading ? 'Logging in...' : 'Login'}
-=======
-                          className="w-[188px] h-[45px] bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] hover:from-[#3A5A9A] hover:to-[#2E4A7A] rounded-[10px] flex items-center justify-center transition-all duration-300 ease-out transform hover:scale-105 active:scale-95 shadow-lg hover:shadow-xl hover:shadow-[#4D69B1]/25 relative overflow-hidden group">
-                          <span className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out" />
-                          <span className="relative z-10 text-sm font-medium text-white leading-[150%] tracking-[-0.01em] font-manrope">
-                          Login
->>>>>>> cbd5ae1 (frontend updated)
                         </span>
                       </button>
                     </div>

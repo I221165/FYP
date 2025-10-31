@@ -159,6 +159,57 @@ export const chatAPI = {
     })
     return response.data
   },
+
+  // ==================== CHAT SESSION APIs ====================
+  
+  // Create new chat session
+  createChatSession: async (sessionName: string) => {
+    const response = await apiClient.post('/chat-sessions', {
+      session_name: sessionName,
+    })
+    return response.data
+  },
+
+  // Get all chat sessions
+  getChatSessions: async () => {
+    const response = await apiClient.get('/chat-sessions')
+    return response.data
+  },
+
+  // Get specific chat session
+  getChatSession: async (sessionId: string) => {
+    const response = await apiClient.get(`/chat-sessions/${sessionId}`)
+    return response.data
+  },
+
+  // Update chat session name
+  updateChatSession: async (sessionId: string, sessionName: string) => {
+    const response = await apiClient.put(`/chat-sessions/${sessionId}`, {
+      session_name: sessionName,
+    })
+    return response.data
+  },
+
+  // Delete chat session
+  deleteChatSession: async (sessionId: string) => {
+    const response = await apiClient.delete(`/chat-sessions/${sessionId}`)
+    return response.data
+  },
+
+  // Send message to specific session
+  sendMessageToSession: async (sessionId: string, message: string) => {
+    const response = await apiClient.post(`/chat-sessions/${sessionId}/messages`, {
+      message,
+    })
+    return response.data
+  },
+
+  // Get messages from specific session
+  getSessionMessages: async (sessionId: string, limit?: number) => {
+    const params = limit ? { limit } : {}
+    const response = await apiClient.get(`/chat-sessions/${sessionId}/messages`, { params })
+    return response.data
+  },
 }
 
 export default apiClient

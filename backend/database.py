@@ -3,12 +3,33 @@ import json
 from datetime import datetime
 from chromadb import PersistentClient
 from chromadb.config import Settings
+from pymongo import MongoClient
 from .config import Config
 
 class DatabaseManager:
     def __init__(self):
-        self.user_collections = self.load_user_data()
-        self.conversation_history = self.load_conversation_history()
+        # Initialize MongoDB connection
+        self.mongo_uri = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
+        try:
+            self.mongo_client = MongoClient(self.mongo_uri)
+            self.db = self.mongo_client['FYP']
+            self.conversations_collection = self.db['conversations']
+            self.user_collections_collection = self.db['user_collections']
+            self.chat_sessions_collection = self.db['chat_sessions']
+            # Test connection
+            self.mongo_client.admin.command('ping')
+            print("✅ MongoDB DatabaseManager connected successfully!")
+            self.use_mongodb = True
+            # Initialize empty collections for compatibility
+            self.user_collections = {}
+            self.conversation_history = {}
+        except Exception as e:
+            print(f"❌ MongoDB connection failed: {e}")
+            self.mongo_client = None
+            self.use_mongodb = False
+            # Fallback to JSON files
+            self.user_collections = self.load_user_data()
+            self.conversation_history = self.load_conversation_history()
     
     def get_user_directory(self, username):
         """Get or create user directories"""
@@ -34,49 +55,154 @@ class DatabaseManager:
         )
     
     def load_user_data(self):
-        """Load user collections data from JSON file"""
-        if os.path.exists(Config.USER_DATA_FILE):
-            with open(Config.USER_DATA_FILE) as f:
-                return json.load(f)
-        return {}
+        """Load user collections data from MongoDB or JSON file (fallback)"""
+        if self.use_mongodb:
+            try:
+                data = {}
+                for user_doc in self.user_collections_collection.find():
+                    data[user_doc['username']] = user_doc['data']
+                return data
+            except Exception as e:
+                print(f"Error loading user data from MongoDB: {e}")
+                return {}
+        else:
+            # Fallback to JSON
+            if os.path.exists(Config.USER_DATA_FILE):
+                with open(Config.USER_DATA_FILE) as f:
+                    return json.load(f)
+            return {}
     
     def save_user_data(self, data):
-        """Save user collections data to JSON file"""
-        with open(Config.USER_DATA_FILE, 'w') as f:
-            json.dump(data, f, indent=2)
+        """Save user collections data to MongoDB or JSON file (fallback)"""
+        if self.use_mongodb:
+            try:
+                # Clear existing data and insert new data
+                self.user_collections_collection.delete_many({})
+                for username, user_data in data.items():
+                    self.user_collections_collection.insert_one({
+                        'username': username,
+                        'data': user_data,
+                        'updated_at': datetime.now()
+                    })
+            except Exception as e:
+                print(f"Error saving user data to MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            with open(Config.USER_DATA_FILE, 'w') as f:
+                json.dump(data, f, indent=2)
     
     def load_conversation_history(self):
-        """Load conversation history from JSON file"""
-        if os.path.exists(Config.CONVERSATION_HISTORY_FILE):
-            with open(Config.CONVERSATION_HISTORY_FILE) as f:
-                return json.load(f)
-        return {}
+        """Load conversation history from MongoDB or JSON file (fallback)"""
+        if self.use_mongodb:
+            try:
+                data = {}
+                for conv_doc in self.conversations_collection.find():
+                    data[conv_doc['username']] = conv_doc['conversations']
+                return data
+            except Exception as e:
+                print(f"Error loading conversation history from MongoDB: {e}")
+                return {}
+        else:
+            # Fallback to JSON
+            if os.path.exists(Config.CONVERSATION_HISTORY_FILE):
+                with open(Config.CONVERSATION_HISTORY_FILE) as f:
+                    return json.load(f)
+            return {}
     
     def save_conversation_history(self, data):
-        """Save conversation history to JSON file"""
-        with open(Config.CONVERSATION_HISTORY_FILE, 'w') as f:
-            json.dump(data, f, indent=2)
+        """Save conversation history to MongoDB or JSON file (fallback)"""
+        if self.use_mongodb:
+            try:
+                # Clear existing data and insert new data
+                self.conversations_collection.delete_many({})
+                for username, conversations in data.items():
+                    self.conversations_collection.insert_one({
+                        'username': username,
+                        'conversations': conversations,
+                        'updated_at': datetime.now()
+                    })
+            except Exception as e:
+                print(f"Error saving conversation history to MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            with open(Config.CONVERSATION_HISTORY_FILE, 'w') as f:
+                json.dump(data, f, indent=2)
     
     def update_conversation_history(self, username, question, answer):
         """Update conversation history for a user"""
-        self.conversation_history.setdefault(username, []).append({
-            'question': question, 
-            'answer': answer, 
-            'timestamp': datetime.now().isoformat()
-        })
-        # Keep only last 5 conversations
-        if len(self.conversation_history[username]) > 5:
-            self.conversation_history[username] = self.conversation_history[username][-5:]
-        self.save_conversation_history(self.conversation_history)
+        if self.use_mongodb:
+            try:
+                # Add new conversation to MongoDB
+                conversation_entry = {
+                    'question': question,
+                    'answer': answer,
+                    'timestamp': datetime.now().isoformat()
+                }
+                
+                # Get existing conversations for this user
+                existing_doc = self.conversations_collection.find_one({'username': username})
+                if existing_doc:
+                    conversations = existing_doc['conversations']
+                    conversations.append(conversation_entry)
+                    # Keep only last 5 conversations
+                    if len(conversations) > 5:
+                        conversations = conversations[-5:]
+                    
+                    # Update the document
+                    self.conversations_collection.update_one(
+                        {'username': username},
+                        {
+                            '$set': {
+                                'conversations': conversations,
+                                'updated_at': datetime.now()
+                            }
+                        }
+                    )
+                else:
+                    # Create new document
+                    self.conversations_collection.insert_one({
+                        'username': username,
+                        'conversations': [conversation_entry],
+                        'updated_at': datetime.now()
+                    })
+            except Exception as e:
+                print(f"Error updating conversation history in MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            self.conversation_history.setdefault(username, []).append({
+                'question': question, 
+                'answer': answer, 
+                'timestamp': datetime.now().isoformat()
+            })
+            # Keep only last 5 conversations
+            if len(self.conversation_history[username]) > 5:
+                self.conversation_history[username] = self.conversation_history[username][-5:]
+            self.save_conversation_history(self.conversation_history)
     
     def format_conversation_history(self, username):
         """Format conversation history for context"""
-        if not self.conversation_history.get(username):
-            return ""
-        txt = "\nPrevious conversation history:\n"
-        for conv in self.conversation_history[username]:
-            txt += f"Q: {conv['question']}\nA: {conv['answer']}\n\n"
-        return txt
+        if self.use_mongodb:
+            try:
+                # Get conversations from MongoDB
+                doc = self.conversations_collection.find_one({'username': username})
+                if not doc or not doc.get('conversations'):
+                    return ""
+                
+                txt = "\nPrevious conversation history:\n"
+                for conv in doc['conversations']:
+                    txt += f"Q: {conv['question']}\nA: {conv['answer']}\n\n"
+                return txt
+            except Exception as e:
+                print(f"Error formatting conversation history from MongoDB: {e}")
+                return ""
+        else:
+            # Fallback to JSON
+            if not self.conversation_history.get(username):
+                return ""
+            txt = "\nPrevious conversation history:\n"
+            for conv in self.conversation_history[username]:
+                txt += f"Q: {conv['question']}\nA: {conv['answer']}\n\n"
+            return txt
     
     def delete_collection(self, username):
         """Delete user's ChromaDB collection"""
@@ -91,13 +217,22 @@ class DatabaseManager:
         except Exception:
             pass
         
-        if username in self.user_collections:
-            self.user_collections[username].pop('collection_name', None)
-            self.save_user_data(self.user_collections)
-        
-        if username in self.conversation_history:
-            del self.conversation_history[username]
-            self.save_conversation_history(self.conversation_history)
+        # Remove from user collections
+        if self.use_mongodb:
+            try:
+                self.user_collections_collection.delete_one({'username': username})
+                self.conversations_collection.delete_one({'username': username})
+            except Exception as e:
+                print(f"Error deleting user data from MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            if username in self.user_collections:
+                self.user_collections[username].pop('collection_name', None)
+                self.save_user_data(self.user_collections)
+            
+            if username in self.conversation_history:
+                del self.conversation_history[username]
+                self.save_conversation_history(self.conversation_history)
     
     def delete_user_data(self, username):
         """Delete all user data including files and collections"""
@@ -109,13 +244,21 @@ class DatabaseManager:
             shutil.rmtree(user_dirs['root'])
         
         # Remove from collections and history
-        if username in self.user_collections:
-            del self.user_collections[username]
-            self.save_user_data(self.user_collections)
-        
-        if username in self.conversation_history:
-            del self.conversation_history[username]
-            self.save_conversation_history(self.conversation_history)
+        if self.use_mongodb:
+            try:
+                self.user_collections_collection.delete_one({'username': username})
+                self.conversations_collection.delete_one({'username': username})
+            except Exception as e:
+                print(f"Error deleting user data from MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            if username in self.user_collections:
+                del self.user_collections[username]
+                self.save_user_data(self.user_collections)
+            
+            if username in self.conversation_history:
+                del self.conversation_history[username]
+                self.save_conversation_history(self.conversation_history)
     
     def delete_file(self, username, filename):
         """Delete a specific file for a user"""
@@ -126,18 +269,54 @@ class DatabaseManager:
             os.remove(filepath)
         
         # Remove from user collections
-        if username in self.user_collections:
-            self.user_collections[username]['files'] = [
-                f for f in self.user_collections[username]['files'] 
-                if f['filename'] != filename
-            ]
-            self.save_user_data(self.user_collections)
+        if self.use_mongodb:
+            try:
+                # Get current user data
+                user_doc = self.user_collections_collection.find_one({'username': username})
+                if user_doc:
+                    user_data = user_doc['data']
+                    if 'files' in user_data:
+                        user_data['files'] = [
+                            f for f in user_data['files'] 
+                            if f['filename'] != filename
+                        ]
+                        # Update the document
+                        self.user_collections_collection.update_one(
+                            {'username': username},
+                            {
+                                '$set': {
+                                    'data': user_data,
+                                    'updated_at': datetime.now()
+                                }
+                            }
+                        )
+            except Exception as e:
+                print(f"Error updating user collections in MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            if username in self.user_collections:
+                self.user_collections[username]['files'] = [
+                    f for f in self.user_collections[username]['files'] 
+                    if f['filename'] != filename
+                ]
+                self.save_user_data(self.user_collections)
     
     def get_user_files(self, username):
         """Get list of user's PDF files"""
-        if username not in self.user_collections:
-            return []
-        return self.user_collections[username].get('files', [])
+        if self.use_mongodb:
+            try:
+                user_doc = self.user_collections_collection.find_one({'username': username})
+                if user_doc and 'data' in user_doc:
+                    return user_doc['data'].get('files', [])
+                return []
+            except Exception as e:
+                print(f"Error getting user files from MongoDB: {e}")
+                return []
+        else:
+            # Fallback to JSON
+            if username not in self.user_collections:
+                return []
+            return self.user_collections[username].get('files', [])
     
     def add_file_to_collection(self, username, filename, metadata, chunks):
         """Add file to user's collection"""
@@ -149,14 +328,188 @@ class DatabaseManager:
             metadatas=[{**metadata, 'chunk_index': i} for i in range(len(chunks))]
         )
         
-        self.user_collections.setdefault(username, {'collection_name': coll.name, 'files': []})
-        self.user_collections[username]['files'].append({
-            'filename': filename,
-            'upload_time': metadata['upload_time'],
-            'page_count': metadata['page_count'],
-            'local_path': metadata['local_path']
-        })
-        self.save_user_data(self.user_collections)
+        # Update user collections
+        if self.use_mongodb:
+            try:
+                # Get existing user data or create new
+                user_doc = self.user_collections_collection.find_one({'username': username})
+                if user_doc:
+                    user_data = user_doc['data']
+                    if 'files' not in user_data:
+                        user_data['files'] = []
+                    user_data['files'].append({
+                        'filename': filename,
+                        'upload_time': metadata['upload_time'],
+                        'page_count': metadata['page_count'],
+                        'local_path': metadata['local_path']
+                    })
+                    user_data['collection_name'] = coll.name
+                    
+                    # Update the document
+                    self.user_collections_collection.update_one(
+                        {'username': username},
+                        {
+                            '$set': {
+                                'data': user_data,
+                                'updated_at': datetime.now()
+                            }
+                        }
+                    )
+                else:
+                    # Create new document
+                    user_data = {
+                        'collection_name': coll.name,
+                        'files': [{
+                            'filename': filename,
+                            'upload_time': metadata['upload_time'],
+                            'page_count': metadata['page_count'],
+                            'local_path': metadata['local_path']
+                        }]
+                    }
+                    self.user_collections_collection.insert_one({
+                        'username': username,
+                        'data': user_data,
+                        'updated_at': datetime.now()
+                    })
+            except Exception as e:
+                print(f"Error updating user collections in MongoDB: {e}")
+        else:
+            # Fallback to JSON
+            self.user_collections.setdefault(username, {'collection_name': coll.name, 'files': []})
+            self.user_collections[username]['files'].append({
+                'filename': filename,
+                'upload_time': metadata['upload_time'],
+                'page_count': metadata['page_count'],
+                'local_path': metadata['local_path']
+            })
+            self.save_user_data(self.user_collections)
+
+    # ===== CHAT SESSION MANAGEMENT =====
+    
+    def create_chat_session(self, username, session_name="New Chat"):
+        """Create a new chat session for a user"""
+        if self.use_mongodb:
+            try:
+                session_id = f"{username}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                session_doc = {
+                    'session_id': session_id,
+                    'username': username,
+                    'session_name': session_name,
+                    'created_at': datetime.now(),
+                    'updated_at': datetime.now(),
+                    'messages': [],
+                    'message_count': 0
+                }
+                self.chat_sessions_collection.insert_one(session_doc)
+                return session_doc
+            except Exception as e:
+                print(f"Error creating chat session: {e}")
+                return None
+        return None
+    
+    def get_user_chat_sessions(self, username):
+        """Get all chat sessions for a user"""
+        if self.use_mongodb:
+            try:
+                sessions = []
+                for session in self.chat_sessions_collection.find({'username': username}).sort('updated_at', -1):
+                    sessions.append({
+                        'session_id': session['session_id'],
+                        'session_name': session['session_name'],
+                        'created_at': session['created_at'].isoformat(),
+                        'updated_at': session['updated_at'].isoformat(),
+                        'message_count': session.get('message_count', 0)
+                    })
+                return sessions
+            except Exception as e:
+                print(f"Error getting chat sessions: {e}")
+                return []
+        return []
+    
+    def get_chat_session(self, session_id):
+        """Get a specific chat session"""
+        if self.use_mongodb:
+            try:
+                return self.chat_sessions_collection.find_one({'session_id': session_id})
+            except Exception as e:
+                print(f"Error getting chat session: {e}")
+                return None
+        return None
+    
+    def update_chat_session_name(self, session_id, new_name):
+        """Update chat session name"""
+        if self.use_mongodb:
+            try:
+                self.chat_sessions_collection.update_one(
+                    {'session_id': session_id},
+                    {
+                        '$set': {
+                            'session_name': new_name,
+                            'updated_at': datetime.now()
+                        }
+                    }
+                )
+                return True
+            except Exception as e:
+                print(f"Error updating chat session name: {e}")
+                return False
+        return False
+    
+    def delete_chat_session(self, session_id):
+        """Delete a chat session"""
+        if self.use_mongodb:
+            try:
+                self.chat_sessions_collection.delete_one({'session_id': session_id})
+                return True
+            except Exception as e:
+                print(f"Error deleting chat session: {e}")
+                return False
+        return False
+    
+    def add_message_to_session(self, session_id, question, answer):
+        """Add a message to a chat session"""
+        if self.use_mongodb:
+            try:
+                message = {
+                    'question': question,
+                    'answer': answer,
+                    'timestamp': datetime.now()
+                }
+                
+                # Add message to session
+                self.chat_sessions_collection.update_one(
+                    {'session_id': session_id},
+                    {
+                        '$push': {'messages': message},
+                        '$set': {'updated_at': datetime.now()},
+                        '$inc': {'message_count': 1}
+                    }
+                )
+                return True
+            except Exception as e:
+                print(f"Error adding message to session: {e}")
+                return False
+        return False
+    
+    def get_session_messages(self, session_id, limit=None):
+        """Get messages from a chat session"""
+        if self.use_mongodb:
+            try:
+                session = self.chat_sessions_collection.find_one({'session_id': session_id})
+                if session and 'messages' in session:
+                    messages = session['messages']
+                    if limit:
+                        messages = messages[-limit:]
+                    return messages
+                return []
+            except Exception as e:
+                print(f"Error getting session messages: {e}")
+                return []
+        return []
+    
+    def get_session_context(self, session_id, limit=5):
+        """Get recent messages for context (last N messages)"""
+        return self.get_session_messages(session_id, limit)
 
 # Global database manager instance
 db_manager = DatabaseManager() 

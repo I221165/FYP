@@ -47,11 +47,8 @@ export { Input }
 
 
 
-<<<<<<< HEAD
 
 
 
 
 
-=======
->>>>>>> cbd5ae1 (frontend updated)
