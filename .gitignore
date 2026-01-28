@@ -1,27 +1,103 @@
-<<<<<<< Updated upstream
-# Ignore environment files
+# =========================
+# Environment / secrets
+# =========================
 .env
-.venv
-# Ignore Python cache files
+.env.*
+backend/.env
+backend/.env.*
+*.env
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# =========================
+# Python cache / tooling
+# =========================
 __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
-conversation_history.json
-user_collection.json
+*.pkl
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+coverage/
+htmlcov/
+.tox/
+.nox/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# =========================
+# Node / frontend (Vite/React)
+# =========================
+node_modules/
+frontend/node_modules/
+
+dist/
+build/
+out/
+.vite/
+dist-ssr/
+
+# Package manager debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# =========================
+# Local app data (uploads, DBs, caches)
+# =========================
 users/
+backend/users/
 
-# Ignore custom or third-party libraries
-/yt_scraper_lib/
+# ChromaDB local persistence folders (commonly created under user dirs)
+**/chroma_db/
+**/chroma_db/**
 
-# Ignore IDE-specific files (optional)
-.vscode/
-.idea/
+# Local JSON data/state (generated at runtime)
+conversation_history.json
+backend/conversation_history.json
+user_collections.json
+backend/user_collections.json
+backend/user_collections.json.backup_*
+backend/conversation_history.json.backup_*
 
-# Ignore OS files (optional)
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# =========================
+# OS / IDE
+# =========================
 .DS_Store
 Thumbs.db
-=======
-.env
-node_modules
->>>>>>> Stashed changes
+
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# =========================
+# Archives / large binaries (optional)
+# =========================
+*.zip
+*.7z
+*.rar
+
+# Office exports (optional)
+*.pptx
+*.docx
+*.pdf

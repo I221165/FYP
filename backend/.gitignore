@@ -1,24 +1,24 @@
-<<<<<<< Updated upstream
-# Ignore environment files
-.env
+# Keep backend-specific ignores here; root `.gitignore` covers most patterns.
 
-# Ignore Python cache files
+# Environment / secrets
+.env
+.env.*
+
+# Python cache
 __pycache__/
 *.py[cod]
-*.pyo
-*.pyd
 
-# Ignore custom or third-party libraries
-/yt_scraper_lib/
+# Local runtime data
 users/
-# Ignore IDE-specific files (optional)
-.vscode/
-.idea/
+**/chroma_db/
+**/chroma_db/**
+conversation_history.json
+user_collections.json
+user_collections.json.backup_*
+conversation_history.json.backup_*
 
-# Ignore OS files (optional)
+# OS / IDE
 .DS_Store
 Thumbs.db
-=======
-.env
-node_modules
->>>>>>> Stashed changes
+.vscode/
+.idea/
