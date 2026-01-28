@@ -3,3 +3,5 @@ transformers
 scipy
 gradio
 numpy
+flask
+sentencepiece
