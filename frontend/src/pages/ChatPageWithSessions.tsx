@@ -33,6 +33,7 @@ interface Message {
   timestamp: Date
   language: 'en' | 'ur'
   hasVoice?: boolean
+  audioUrl?: string  // TTS audio URL
 }
 
 interface Document {
@@ -40,6 +41,8 @@ interface Document {
   name: string
   size: number
   type: string
+  isIndexed?: boolean  // Whether PDF is indexed and queryable
+  uploadTime?: string
 }
 
 interface ChatSession {
@@ -59,7 +62,9 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
   const [messages, setMessages] = useState<Message[]>([])
   const [inputText, setInputText] = useState('')
   const [isRecording, setIsRecording] = useState(false)
+  const [recordingLanguage, setRecordingLanguage] = useState<'ur' | 'en' | null>(null) // Track which language mic is active
   const [isPlaying, setIsPlaying] = useState<string | null>(null)
+  const [isGeneratingAudio, setIsGeneratingAudio] = useState<string | null>(null) // Track which message is generating audio
   const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -263,19 +268,34 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     const doc = uploadedDocs.find(d => d.id === docId)
     if (!doc) return
     
+    // Confirm deletion
+    if (!window.confirm(`Are you sure you want to delete "${doc.name}"? This will permanently remove it from all systems (filesystem, database, and search index).`)) {
+      return
+    }
+    
     try {
+      // Delete from backend (removes from filesystem, ChromaDB, and database)
       await pdfAPI.deleteFile(username, doc.name)
+      
+      // Remove from frontend state
       setUploadedDocs(prev => prev.filter(d => d.id !== docId))
+      
+      // Refresh the file list to ensure consistency
+      await fetchUploadedFiles(username)
+      
+      console.log(`✅ Successfully deleted: ${doc.name}`)
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to delete file')
+      console.error('Delete error:', err)
     }
   }
 
-  const startRecording = async () => {
+  const startRecording = async (language: 'ur' | 'en') => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' })
       mediaRecorderRef.current = mediaRecorder
+      setRecordingLanguage(language)
 
       const audioChunks: Blob[] = []
       mediaRecorder.ondataavailable = (event) => {
@@ -288,7 +308,8 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
         const audioBlob = new Blob(audioChunks, { type: 'audio/webm' })
         
         try {
-          const response = await chatAPI.transcribeAudio(audioBlob)
+          // Send audio to backend for enhanced transcription with language hint
+          const response = await chatAPI.transcribeAudio(audioBlob, recordingLanguage || language)
           
           if (response.success && response.text) {
             const transcribedText = response.text.trim()
@@ -306,6 +327,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
         }
         
         setIsRecording(false)
+        setRecordingLanguage(null)
         stream.getTracks().forEach(track => track.stop())
       }
 
@@ -314,6 +336,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     } catch (error) {
       console.error('Error starting recording:', error)
       setError('Microphone access denied')
+      setRecordingLanguage(null)
     }
   }
 
@@ -323,16 +346,58 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     }
   }
 
-  const playAudio = (messageId: string) => {
-    if (isPlaying === messageId) {
+  const playAudio = (message: Message) => {
+    if (isPlaying === message.id) {
       setIsPlaying(null)
       if (audioRef.current) {
         audioRef.current.pause()
+        audioRef.current.currentTime = 0
       }
     } else {
-      setIsPlaying(messageId)
-      console.log('Playing audio for message:', messageId)
-      setTimeout(() => setIsPlaying(null), 3000)
+      if (message.audioUrl) {
+        setIsPlaying(message.id)
+        // Create audio element and play
+        const audio = new Audio(message.audioUrl)
+        audio.play()
+        audio.onended = () => setIsPlaying(null)
+        audio.onerror = () => {
+          console.error('Audio playback failed')
+          setIsPlaying(null)
+        }
+        // Store reference for pause functionality
+        audioRef.current = audio
+      } else {
+        // If no audio URL, generate TTS on-demand and cache it
+        if (message.text) {
+          setIsGeneratingAudio(message.id)
+          chatAPI.textToSpeech(message.text, message.language)
+            .then((ttsResponse) => {
+              setIsGeneratingAudio(null)
+              
+              // Cache the audio URL in the message for future use
+              setMessages(prev => prev.map(msg => 
+                msg.id === message.id 
+                  ? { ...msg, audioUrl: ttsResponse.audio_url, hasVoice: true }
+                  : msg
+              ))
+              
+              setIsPlaying(message.id)
+              const audio = new Audio(ttsResponse.audio_url)
+              audio.play()
+              audio.onended = () => setIsPlaying(null)
+              audio.onerror = () => {
+                console.error('TTS audio playback failed')
+                setIsPlaying(null)
+              }
+              audioRef.current = audio
+            })
+            .catch((err) => {
+              console.error('TTS generation failed:', err)
+              setIsGeneratingAudio(null)
+              setIsPlaying(null)
+            })
+        }
+      }
     }
   }
 
@@ -354,7 +419,8 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     setError('')
 
     try {
-      const response = await chatAPI.sendMessageToSession(activeSessionId, question)
+      // Send message (audio generated on-demand when user clicks speaker)
+      const response = await chatAPI.sendMessageToSession(activeSessionId, question, false) // Don't generate audio upfront
       
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
@@ -702,14 +768,18 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
                           <span className="text-xs opacity-70">
                             {message.timestamp.toLocaleTimeString()}
                           </span>
-                          {message.hasVoice && (
+                          {(message.hasVoice || message.text) && (
                             <motion.button
-                              onClick={() => playAudio(message.id)}
-                              className="text-xs opacity-70 hover:opacity-100 transition-opacity"
-                              whileHover={{ scale: 1.1 }}
-                              whileTap={{ scale: 0.9 }}
+                              onClick={() => playAudio(message)}
+                              disabled={isGeneratingAudio === message.id}
+                              className="text-xs opacity-70 hover:opacity-100 transition-opacity disabled:opacity-50 disabled:cursor-wait"
+                              whileHover={{ scale: isGeneratingAudio === message.id ? 1 : 1.1 }}
+                              whileTap={{ scale: isGeneratingAudio === message.id ? 1 : 0.9 }}
+                              title={isGeneratingAudio === message.id ? "Generating audio..." : "Play audio"}
                             >
-                              {isPlaying === message.id ? (
+                              {isGeneratingAudio === message.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : isPlaying === message.id ? (
                                 <VolumeX className="w-3 h-3" />
                               ) : (
                                 <Volume2 className="w-3 h-3" />
@@ -751,17 +821,44 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
             {/* Input Area */}
             <div className="border-t border-gray-200 p-4">
               <div className="flex items-end space-x-3">
+                {/* Urdu Mic Button */}
                 <motion.button
-                  onClick={isRecording ? stopRecording : startRecording}
+                  onClick={isRecording && recordingLanguage === 'ur' ? stopRecording : () => startRecording('ur')}
+                  disabled={isRecording && recordingLanguage !== 'ur'}
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
-                    isRecording 
+                    isRecording && recordingLanguage === 'ur'
                       ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
-                      : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:shadow-md'
+                      : isRecording
+                      ? 'bg-gray-300 text-gray-400 cursor-not-allowed'
+                      : 'bg-green-100 hover:bg-green-200 text-green-700 hover:shadow-md'
                   }`}
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
+                  whileHover={{ scale: isRecording && recordingLanguage !== 'ur' ? 1 : 1.05 }}
+                  whileTap={{ scale: isRecording && recordingLanguage !== 'ur' ? 1 : 0.95 }}
+                  title="Urdu Microphone"
                 >
-                  {isRecording ? (
+                  {isRecording && recordingLanguage === 'ur' ? (
+                    <MicOff className="w-5 h-5" />
+                  ) : (
+                    <Mic className="w-5 h-5" />
+                  )}
+                </motion.button>
+
+                {/* English Mic Button */}
+                <motion.button
+                  onClick={isRecording && recordingLanguage === 'en' ? stopRecording : () => startRecording('en')}
+                  disabled={isRecording && recordingLanguage !== 'en'}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                    isRecording && recordingLanguage === 'en'
+                      ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
+                      : isRecording
+                      ? 'bg-gray-300 text-gray-400 cursor-not-allowed'
+                      : 'bg-blue-100 hover:bg-blue-200 text-blue-700 hover:shadow-md'
+                  }`}
+                  whileHover={{ scale: isRecording && recordingLanguage !== 'en' ? 1 : 1.05 }}
+                  whileTap={{ scale: isRecording && recordingLanguage !== 'en' ? 1 : 0.95 }}
+                  title="English Microphone"
+                >
+                  {isRecording && recordingLanguage === 'en' ? (
                     <MicOff className="w-5 h-5" />
                   ) : (
                     <Mic className="w-5 h-5" />

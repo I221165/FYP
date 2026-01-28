@@ -26,6 +26,7 @@ interface Message {
   timestamp: Date
   language: 'en' | 'ur'
   hasVoice?: boolean
+  audioUrl?: string  // TTS audio URL
 }
 
 interface Document {
@@ -33,6 +34,8 @@ interface Document {
   name: string
   size: number
   type: string
+  isIndexed?: boolean  // Whether PDF is indexed and queryable
+  uploadTime?: string
 }
 
 interface ChatPageProps {
@@ -44,7 +47,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
   const [messages, setMessages] = useState<Message[]>([])
   const [inputText, setInputText] = useState('')
   const [isRecording, setIsRecording] = useState(false)
+  const [recordingLanguage, setRecordingLanguage] = useState<'ur' | 'en' | null>(null) // Track which language mic is active
   const [isPlaying, setIsPlaying] = useState<string | null>(null)
+  const [isGeneratingAudio, setIsGeneratingAudio] = useState<string | null>(null) // Track which message is generating audio
   const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
@@ -73,19 +78,38 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     localStorage.removeItem('tutorialCompleted')
   }, [isTutorialMode])
 
-  // Fetch uploaded PDF files
+  // Fetch uploaded PDF files (all PDFs with indexing status)
   const fetchUploadedFiles = async (user: string) => {
     try {
-      const response = await pdfAPI.listPDFs(user)
+      // Use getAllPDFs to get all PDFs with indexing status
+      const response = await pdfAPI.getAllPDFs(user)
       const files = response.files.map((file: any, index: number) => ({
         id: `${file.filename}_${index}`,
         name: file.filename,
         size: 0, // Size not provided by backend
-        type: 'application/pdf'
+        type: 'application/pdf',
+        isIndexed: file.is_indexed || false, // Whether PDF is indexed and queryable
+        uploadTime: file.upload_time
       }))
       setUploadedDocs(files)
+      console.log(`Loaded ${files.length} PDFs (${response.indexed_count} indexed)`)
     } catch (err) {
       console.error('Failed to fetch uploaded files:', err)
+      // Fallback to old endpoint
+      try {
+        const fallbackResponse = await pdfAPI.listPDFs(user)
+        const files = fallbackResponse.files.map((file: any, index: number) => ({
+          id: `${file.filename}_${index}`,
+          name: file.filename,
+          size: 0,
+          type: 'application/pdf',
+          isIndexed: true, // Assume indexed if we can't determine
+          uploadTime: file.upload_time
+        }))
+        setUploadedDocs(files)
+      } catch (fallbackErr) {
+        console.error('Fallback fetch also failed:', fallbackErr)
+      }
     }
   }
   
@@ -169,19 +193,34 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     const doc = uploadedDocs.find(d => d.id === docId)
     if (!doc) return
     
+    // Confirm deletion
+    if (!window.confirm(`Are you sure you want to delete "${doc.name}"? This will permanently remove it from all systems (filesystem, database, and search index).`)) {
+      return
+    }
+    
     try {
+      // Delete from backend (removes from filesystem, ChromaDB, and database)
       await pdfAPI.deleteFile(username, doc.name)
+      
+      // Remove from frontend state
       setUploadedDocs(prev => prev.filter(d => d.id !== docId))
+      
+      // Refresh the file list to ensure consistency
+      await fetchUploadedFiles(username)
+      
+      console.log(`✅ Successfully deleted: ${doc.name}`)
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to delete file')
+      console.error('Delete error:', err)
     }
   }
 
-  const startRecording = async () => {
+  const startRecording = async (language: 'ur' | 'en') => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' })
       mediaRecorderRef.current = mediaRecorder
+      setRecordingLanguage(language)
 
       const audioChunks: Blob[] = []
       mediaRecorder.ondataavailable = (event) => {
@@ -194,8 +233,8 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
         const audioBlob = new Blob(audioChunks, { type: 'audio/webm' })
         
         try {
-          // Send audio to backend for enhanced transcription
-          const response = await chatAPI.transcribeAudio(audioBlob)
+          // Send audio to backend for enhanced transcription with language hint
+          const response = await chatAPI.transcribeAudio(audioBlob, recordingLanguage || language)
           
           if (response.success && response.text) {
             // Only add text if transcription was successful and meaningful
@@ -215,6 +254,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
         }
         
         setIsRecording(false)
+        setRecordingLanguage(null)
         stream.getTracks().forEach(track => track.stop())
       }
 
@@ -223,6 +263,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     } catch (error) {
       console.error('Error starting recording:', error)
       setError('Microphone access denied')
+      setRecordingLanguage(null)
     }
   }
 
@@ -232,18 +273,58 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     }
   }
 
-  const playAudio = (messageId: string) => {
-    if (isPlaying === messageId) {
+  const playAudio = (message: Message) => {
+    if (isPlaying === message.id) {
       setIsPlaying(null)
       if (audioRef.current) {
         audioRef.current.pause()
+        audioRef.current.currentTime = 0
       }
     } else {
-      setIsPlaying(messageId)
-      // Here you would typically use text-to-speech API
-      console.log('Playing audio for message:', messageId)
-      // Simulate audio playback
-      setTimeout(() => setIsPlaying(null), 3000)
+      if (message.audioUrl) {
+        setIsPlaying(message.id)
+        // Create audio element and play
+        const audio = new Audio(message.audioUrl)
+        audio.play()
+        audio.onended = () => setIsPlaying(null)
+        audio.onerror = () => {
+          console.error('Audio playback failed')
+          setIsPlaying(null)
+        }
+        // Store reference for pause functionality
+        audioRef.current = audio
+      } else {
+        // If no audio URL, generate TTS on-demand and cache it
+        if (message.text) {
+          setIsGeneratingAudio(message.id)
+          chatAPI.textToSpeech(message.text, message.language)
+            .then((ttsResponse) => {
+              setIsGeneratingAudio(null)
+              
+              // Cache the audio URL in the message for future use
+              setMessages(prev => prev.map(msg => 
+                msg.id === message.id 
+                  ? { ...msg, audioUrl: ttsResponse.audio_url, hasVoice: true }
+                  : msg
+              ))
+              
+              setIsPlaying(message.id)
+              const audio = new Audio(ttsResponse.audio_url)
+              audio.play()
+              audio.onended = () => setIsPlaying(null)
+              audio.onerror = () => {
+                console.error('TTS audio playback failed')
+                setIsPlaying(null)
+              }
+              audioRef.current = audio
+            })
+            .catch((err) => {
+              console.error('TTS generation failed:', err)
+              setIsGeneratingAudio(null)
+              setIsPlaying(null)
+            })
+        }
+      }
     }
   }
 
@@ -265,15 +346,17 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     setError('')
 
     try {
-      // Query backend AI chatbot directly (no translation)
-      const response = await chatAPI.queryPDF(username, question)
+      // Query backend AI chatbot (audio generated on-demand when user clicks speaker)
+      const response = await chatAPI.queryPDF(username, question, false) // Don't generate audio upfront
       
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
         text: response.answer || 'No response from AI',
         isUser: false,
         timestamp: new Date(),
-        language: detectLanguage(response.answer || '')  // Detect language from response
+        language: detectLanguage(response.answer || ''),  // Detect language from response
+        hasVoice: !!response.audio,  // Mark if audio is available
+        audioUrl: response.audio?.audio_url  // Store audio URL
       }
       
       setMessages(prev => [...prev, botResponse])
@@ -457,9 +540,21 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
                       <Paperclip className="w-4 h-4 text-gray-500" />
                       <div>
                         <p className="text-sm font-medium text-gray-900">{doc.name}</p>
-                        <p className="text-xs text-gray-500">
-                          {(doc.size / 1024).toFixed(1)} KB
-                        </p>
+                        <div className="flex items-center space-x-2">
+                          <p className="text-xs text-gray-500">
+                            {(doc.size / 1024).toFixed(1)} KB
+                          </p>
+                          {doc.isIndexed !== false && (
+                            <span className="text-xs px-1.5 py-0.5 bg-green-100 text-green-700 rounded">
+                              ✓ Indexed
+                            </span>
+                          )}
+                          {doc.isIndexed === false && (
+                            <span className="text-xs px-1.5 py-0.5 bg-yellow-100 text-yellow-700 rounded">
+                              ⚠ Not indexed
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                     <motion.button
@@ -517,14 +612,18 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
                         <span className="text-xs opacity-70">
                           {message.timestamp.toLocaleTimeString()}
                         </span>
-                        {message.hasVoice && (
+                        {(message.hasVoice || message.text) && (
                           <motion.button
-                            onClick={() => playAudio(message.id)}
-                            className="text-xs opacity-70 hover:opacity-100 transition-opacity"
-                            whileHover={{ scale: 1.1 }}
-                            whileTap={{ scale: 0.9 }}
+                            onClick={() => playAudio(message)}
+                            disabled={isGeneratingAudio === message.id}
+                            className="text-xs opacity-70 hover:opacity-100 transition-opacity disabled:opacity-50 disabled:cursor-wait"
+                            whileHover={{ scale: isGeneratingAudio === message.id ? 1 : 1.1 }}
+                            whileTap={{ scale: isGeneratingAudio === message.id ? 1 : 0.9 }}
+                            title={isGeneratingAudio === message.id ? "Generating audio..." : "Play audio"}
                           >
-                            {isPlaying === message.id ? (
+                            {isGeneratingAudio === message.id ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : isPlaying === message.id ? (
                               <VolumeX className="w-3 h-3" />
                             ) : (
                               <Volume2 className="w-3 h-3" />
@@ -566,19 +665,44 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
           {/* Input Area */}
           <div className="border-t border-gray-200 p-4">
             <div className="flex items-end space-x-3">
-              {/* Voice Recording Button */}
+              {/* Urdu Mic Button */}
               <motion.button
-                onClick={isRecording ? stopRecording : startRecording}
+                onClick={isRecording && recordingLanguage === 'ur' ? stopRecording : () => startRecording('ur')}
+                disabled={isRecording && recordingLanguage !== 'ur'}
                 className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
-                  isRecording 
+                  isRecording && recordingLanguage === 'ur'
                     ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
-                    : 'bg-gray-100 hover:bg-gray-200 text-gray-600 hover:shadow-md'
+                    : isRecording
+                    ? 'bg-gray-300 text-gray-400 cursor-not-allowed'
+                    : 'bg-green-100 hover:bg-green-200 text-green-700 hover:shadow-md'
                 }`}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                data-tutorial="voice-button"
+                whileHover={{ scale: isRecording && recordingLanguage !== 'ur' ? 1 : 1.05 }}
+                whileTap={{ scale: isRecording && recordingLanguage !== 'ur' ? 1 : 0.95 }}
+                title="Urdu Microphone"
               >
-                {isRecording ? (
+                {isRecording && recordingLanguage === 'ur' ? (
+                  <MicOff className="w-5 h-5" />
+                ) : (
+                  <Mic className="w-5 h-5" />
+                )}
+              </motion.button>
+
+              {/* English Mic Button */}
+              <motion.button
+                onClick={isRecording && recordingLanguage === 'en' ? stopRecording : () => startRecording('en')}
+                disabled={isRecording && recordingLanguage !== 'en'}
+                className={`w-10 h-10 rounded-full flex items-center justify-center transition-all duration-300 ${
+                  isRecording && recordingLanguage === 'en'
+                    ? 'bg-red-500 hover:bg-red-600 text-white shadow-lg' 
+                    : isRecording
+                    ? 'bg-gray-300 text-gray-400 cursor-not-allowed'
+                    : 'bg-blue-100 hover:bg-blue-200 text-blue-700 hover:shadow-md'
+                }`}
+                whileHover={{ scale: isRecording && recordingLanguage !== 'en' ? 1 : 1.05 }}
+                whileTap={{ scale: isRecording && recordingLanguage !== 'en' ? 1 : 0.95 }}
+                title="English Microphone"
+              >
+                {isRecording && recordingLanguage === 'en' ? (
                   <MicOff className="w-5 h-5" />
                 ) : (
                   <Mic className="w-5 h-5" />

@@ -97,10 +97,14 @@ class PDFProcessor:
     
     @staticmethod
     def list_user_pdfs(username):
-        """List all PDF files for a user"""
+        """List all PDF files for a user, sorted by upload time (newest first)"""
         user_dirs = db_manager.get_user_directory(username)
         pdf_dir = user_dirs['pdfs']
         files = []
+        
+        # Check if directory exists
+        if not os.path.exists(pdf_dir):
+            return files
         
         for filename in os.listdir(pdf_dir):
             if PDFProcessor.allowed_file(filename):
@@ -110,5 +114,8 @@ class PDFProcessor:
                     'filename': filename, 
                     'upload_time': mtime
                 })
+        
+        # Sort by upload time (newest first)
+        files.sort(key=lambda x: x['upload_time'], reverse=True)
         
         return files 

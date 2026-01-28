@@ -97,9 +97,15 @@ export const pdfAPI = {
     return response.data
   },
 
-  // List user PDFs
+  // List user PDFs (from filesystem)
   listPDFs: async (username: string) => {
     const response = await apiClient.get(`/list-pdfs/${username}`)
+    return response.data
+  },
+
+  // Get all user PDFs (filesystem + indexed with status)
+  getAllPDFs: async (username: string) => {
+    const response = await apiClient.get(`/all-pdfs/${username}`)
     return response.data
   },
 
@@ -139,23 +145,38 @@ export const pdfAPI = {
 
 export const chatAPI = {
   // Query PDF with a question
-  queryPDF: async (username: string, question: string) => {
+  queryPDF: async (username: string, question: string, includeAudio: boolean = false) => {
     const response = await apiClient.post('/query', {
       username,
       question,
+      include_audio: includeAudio,
     })
     return response.data
   },
 
   // Transcribe audio to text
-  transcribeAudio: async (audioFile: Blob) => {
+  transcribeAudio: async (audioFile: Blob, language?: 'ur' | 'en') => {
     const formData = new FormData()
     formData.append('file', audioFile, 'recording.webm')
+    
+    // Add language as form data (FastAPI will accept it as a form field)
+    if (language) {
+      formData.append('language', language)
+    }
 
     const response = await apiClient.post('/transcribe', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
+    })
+    return response.data
+  },
+
+  // Text-to-Speech: Convert text to audio
+  textToSpeech: async (text: string, language?: 'ur' | 'en') => {
+    const response = await apiClient.post('/text-to-speech', {
+      text,
+      language, // Optional: 'ur', 'en', or undefined for auto-detect
     })
     return response.data
   },
@@ -197,9 +218,10 @@ export const chatAPI = {
   },
 
   // Send message to specific session
-  sendMessageToSession: async (sessionId: string, message: string) => {
+  sendMessageToSession: async (sessionId: string, message: string, includeAudio: boolean = false) => {
     const response = await apiClient.post(`/chat-sessions/${sessionId}/messages`, {
       message,
+      include_audio: includeAudio,
     })
     return response.data
   },

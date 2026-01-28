@@ -65,6 +65,7 @@ class ChatbotProcessor:
         """Process PDF query using AI with session-based context"""
         # Send question directly to AI (no translation)
         normalized_question = question
+        is_urdu_question = ChatbotProcessor._is_urdu_dominant(normalized_question)
 
         # Get conversation history for context from specific session
         last_topic = None
@@ -116,19 +117,26 @@ class ChatbotProcessor:
         combined_context = '\n\n---\n\n'.join(documents[:3])
         metadata = metadatas[0]
         
-        # Format conversation history from session
+        # Format conversation history from session (last 5 messages)
         conversation_history = ChatbotProcessor.format_session_history(session_id)
         
         # AI Prompt
+        language_directive = (
+            "Respond in Urdu only. Avoid English words unless they are part of names or unavoidable technical terms."
+            if is_urdu_question
+            else "Respond in English."
+        )
         prompt = f"""Answer using ONLY the following content from PDF '{metadata['filename']}': 
 
 {combined_context} 
 
-{conversation_history} 
+{conversation_history if conversation_history else "No previous conversation history."}
 
-Question: {normalized_question} 
+Current Question: {normalized_question} 
 
-Please provide a clear and accurate answer based only on the PDF content provided."""
+Language: {language_directive}
+
+Please provide a clear and accurate answer based on the PDF content provided. Use the conversation history as context to understand references to previous questions or topics."""
         
         try:
             response = requests.post(
@@ -146,7 +154,8 @@ Please provide a clear and accurate answer based only on the PDF content provide
             response.raise_for_status()
             
             answer = response.json()['choices'][0]['message']['content']
-            # answer = ChatbotProcessor.sanitize_urdu_dominant_answer(answer)  # Removed - return AI response as-is
+            if is_urdu_question:
+                answer = ChatbotProcessor.sanitize_urdu_dominant_answer(answer)
             
             # Update user query stats
             user_stats = get_user_stats(username)
@@ -167,16 +176,16 @@ Please provide a clear and accurate answer based only on the PDF content provide
     
     @staticmethod
     def format_session_history(session_id):
-        """Format conversation history for context from session"""
+        """Format conversation history for context from session (last 5 messages)"""
         if db_manager.use_mongodb:
             try:
                 session_messages = db_manager.get_session_context(session_id, limit=5)
                 if not session_messages:
                     return ""
                 
-                txt = "\nPrevious conversation history:\n"
-                for msg in session_messages:
-                    txt += f"Q: {msg['question']}\nA: {msg['answer']}\n\n"
+                txt = "\nPrevious conversation history (last 5 exchanges):\n"
+                for i, msg in enumerate(session_messages, 1):
+                    txt += f"[{i}] Q: {msg['question']}\n   A: {msg['answer']}\n\n"
                 return txt
             except Exception as e:
                 print(f"Error formatting session history: {e}")
@@ -190,6 +199,7 @@ Please provide a clear and accurate answer based only on the PDF content provide
         """Process PDF query using AI"""
         # Send question directly to AI (no translation)
         normalized_question = question
+        is_urdu_question = ChatbotProcessor._is_urdu_dominant(normalized_question)
 
         # Get conversation history for context
         last_topic = None
@@ -243,19 +253,26 @@ Please provide a clear and accurate answer based only on the PDF content provide
         combined_context = '\n\n---\n\n'.join(documents[:3])
         metadata = metadatas[0]
         
-        # Format conversation history
+        # Format conversation history (last 5 conversations)
         conversation_history = db_manager.format_conversation_history(username)
         
         # AI Prompt
+        language_directive = (
+            "Respond in Urdu only. Avoid English words unless they are part of names or unavoidable technical terms."
+            if is_urdu_question
+            else "Respond in English."
+        )
         prompt = f"""Answer using ONLY the following content from PDF '{metadata['filename']}': 
 
 {combined_context} 
 
-{conversation_history} 
+{conversation_history if conversation_history else "No previous conversation history."}
 
-Question: {normalized_question} 
+Current Question: {normalized_question} 
 
-Please provide a clear and accurate answer based only on the PDF content provided."""
+Language: {language_directive}
+
+Please provide a clear and accurate answer based on the PDF content provided. Use the conversation history as context to understand references to previous questions or topics."""
         
         try:
             response = requests.post(
@@ -273,7 +290,8 @@ Please provide a clear and accurate answer based only on the PDF content provide
             response.raise_for_status()
             
             answer = response.json()['choices'][0]['message']['content']
-            # answer = ChatbotProcessor.sanitize_urdu_dominant_answer(answer)  # Removed - return AI response as-is
+            if is_urdu_question:
+                answer = ChatbotProcessor.sanitize_urdu_dominant_answer(answer)
             
             # Update history
             db_manager.update_conversation_history(username, question, answer)

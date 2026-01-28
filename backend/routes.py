@@ -6,6 +6,7 @@ from .chatbot import ChatbotProcessor
 from .database import db_manager
 from .transcriber import Transcriber
 from .translator import Translator
+from .tts_service import text_to_speech, get_audio_url
 from datetime import datetime
 import uuid
 
@@ -128,6 +129,7 @@ def get_router() -> APIRouter:
 
     @router.get('/list-pdfs/{username}')
     def list_pdfs(username: str, current_user: str = Depends(get_current_user)):
+        """List all PDF files for a user (from filesystem)"""
         if current_user != username:
             raise HTTPException(status_code=403, detail='Unauthorized access')
         files = PDFProcessor.list_user_pdfs(username)
@@ -135,10 +137,41 @@ def get_router() -> APIRouter:
 
     @router.get('/collections/{username}')
     def get_user_collections(username: str, current_user: str = Depends(get_current_user)):
+        """Get indexed PDF files from database"""
         if current_user != username:
             raise HTTPException(status_code=403, detail='Unauthorized access')
         files = db_manager.get_user_files(username)
         return {'files': files}
+    
+    @router.get('/all-pdfs/{username}')
+    def get_all_user_pdfs(username: str, current_user: str = Depends(get_current_user)):
+        """Get all PDFs (filesystem + indexed) with indexing status"""
+        if current_user != username:
+            raise HTTPException(status_code=403, detail='Unauthorized access')
+        
+        # Get files from filesystem
+        filesystem_files = PDFProcessor.list_user_pdfs(username)
+        filesystem_filenames = {f['filename'] for f in filesystem_files}
+        
+        # Get indexed files from database
+        indexed_files = db_manager.get_user_files(username)
+        indexed_filenames = {f.get('filename', '') for f in indexed_files if isinstance(f, dict)}
+        
+        # Combine: mark which files are indexed
+        all_files = []
+        for file_info in filesystem_files:
+            filename = file_info['filename']
+            file_info['is_indexed'] = filename in indexed_filenames
+            all_files.append(file_info)
+        
+        # Sort by upload time (newest first)
+        all_files.sort(key=lambda x: x.get('upload_time', ''), reverse=True)
+        
+        return {
+            'files': all_files,
+            'total_count': len(all_files),
+            'indexed_count': len(indexed_filenames)
+        }
 
     # ======= Chatbot Routes =======
     @router.post('/query')
@@ -152,12 +185,35 @@ def get_router() -> APIRouter:
             raise HTTPException(status_code=400, detail='Question and username required')
         username = (data.get('username') or '').strip()
         question = data.get('question') or ''
+        include_audio = data.get('include_audio', False)  # Optional: generate TTS audio for response
         if not username or not question:
             raise HTTPException(status_code=400, detail='Question and username required')
         if current_user != username:
             raise HTTPException(status_code=403, detail='Unauthorized access')
         try:
             result = ChatbotProcessor.query_pdf(username, question)
+            
+            # Optionally generate TTS audio for the answer
+            if include_audio and result.get('answer'):
+                try:
+                    # Detect language from answer
+                    is_urdu = ChatbotProcessor._is_urdu_dominant(result['answer'])
+                    language = 'ur' if is_urdu else 'en'
+                    
+                    # Generate audio
+                    tts_result = text_to_speech(result['answer'], language)
+                    result['audio'] = {
+                        'audio_base64': tts_result['audio_base64'],
+                        'audio_url': f"data:audio/wav;base64,{tts_result['audio_base64']}",
+                        'sample_rate': tts_result['sample_rate'],
+                        'language': tts_result['language'],
+                        'format': tts_result['format']
+                    }
+                except Exception as e:
+                    # If TTS fails, continue without audio
+                    print(f"TTS generation failed: {e}")
+                    result['audio'] = None
+            
             return result
         except Exception as e:
             raise HTTPException(status_code=500, detail=f'Failed to query PDF: {str(e)}')
@@ -166,6 +222,7 @@ def get_router() -> APIRouter:
     @router.post('/transcribe')
     async def transcribe_audio(
         file: UploadFile = File(...),
+        language: str = Form(None),  # Optional: 'ur' for Urdu, 'en' for English, None for auto-detect
         current_user: str = Depends(get_current_user)
     ):
         try:
@@ -177,12 +234,20 @@ def get_router() -> APIRouter:
             if len(audio_bytes) < 1000:
                 return {'text': '', 'error': 'Audio too short or empty', 'success': False}
             
+            # Map language parameter to language hint
+            language_hint = None
+            if language == 'ur':
+                language_hint = 'ur'  # Urdu
+            elif language == 'en':
+                language_hint = 'en'  # English
+            # If None, auto-detect (default behavior)
+            
             # Enhanced transcription with noise filtering
             text = Transcriber.transcribe_audio_bytes(
                 audio_bytes,
                 filename=file.filename or 'audio.webm',
                 mime_type=file.content_type or 'audio/webm',
-                language_hint=None,  # Auto-detect language
+                language_hint=language_hint,  # Use specified language or auto-detect
                 temperature=0.0      # More consistent results
             )
             
@@ -195,6 +260,35 @@ def get_router() -> APIRouter:
             raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f'Failed to transcribe audio: {str(e)}')
+
+    # ======= Text-to-Speech Route =======
+    @router.post('/text-to-speech')
+    async def generate_speech(request: Request, current_user: str = Depends(get_current_user)):
+        """Convert text to speech audio"""
+        try:
+            data = await request.json()
+            text = data.get('text', '').strip()
+            language = data.get('language')  # Optional: 'ur', 'en', or None for auto-detect
+            
+            if not text:
+                raise HTTPException(status_code=400, detail='Text is required')
+            
+            # Generate speech
+            result = text_to_speech(text, language)
+            
+            return {
+                'success': True,
+                'audio_base64': result['audio_base64'],
+                'sample_rate': result['sample_rate'],
+                'language': result['language'],
+                'format': result['format'],
+                'audio_url': f"data:audio/wav;base64,{result['audio_base64']}"  # For direct use in HTML
+            }
+            
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f'Failed to generate speech: {str(e)}')
 
     # ======= File Management Routes =======
     @router.post('/delete-file')
@@ -358,9 +452,9 @@ def get_router() -> APIRouter:
         raise HTTPException(status_code=500, detail='Failed to delete chat session')
     
     @router.post('/chat-sessions/{session_id}/messages')
-    def send_message_to_session(
+    async def send_message_to_session(
         session_id: str,
-        request_data: dict,
+        request: Request,
         current_user: str = Depends(get_current_user)
     ):
         """Send a message to a specific chat session"""
@@ -370,13 +464,36 @@ def get_router() -> APIRouter:
         if session['username'] != current_user:
             raise HTTPException(status_code=403, detail='Unauthorized access')
         
-        question = request_data.get('message')
+        data = await request.json()
+        question = data.get('message') or data.get('question', '').strip()
+        include_audio = data.get('include_audio', False)  # Optional: generate TTS audio
         if not question:
             raise HTTPException(status_code=400, detail='Message is required')
         
         try:
             # Process the question using chatbot with session context
             result = ChatbotProcessor.query_pdf_with_session(current_user, question, session_id)
+            
+            # Optionally generate TTS audio for the answer
+            if include_audio and result.get('answer'):
+                try:
+                    # Detect language from answer
+                    is_urdu = ChatbotProcessor._is_urdu_dominant(result['answer'])
+                    language = 'ur' if is_urdu else 'en'
+                    
+                    # Generate audio
+                    tts_result = text_to_speech(result['answer'], language)
+                    result['audio'] = {
+                        'audio_base64': tts_result['audio_base64'],
+                        'audio_url': f"data:audio/wav;base64,{tts_result['audio_base64']}",
+                        'sample_rate': tts_result['sample_rate'],
+                        'language': tts_result['language'],
+                        'format': tts_result['format']
+                    }
+                except Exception as e:
+                    # If TTS fails, continue without audio
+                    print(f"TTS generation failed: {e}")
+                    result['audio'] = None
             
             # Add message to session
             db_manager.add_message_to_session(session_id, question, result['answer'])
@@ -385,6 +502,7 @@ def get_router() -> APIRouter:
                 'question': question,
                 'answer': result['answer'],
                 'metadata': result.get('metadata'),
+                'audio': result.get('audio'),  # Include audio if generated
                 'relevance_score': result.get('relevance_score'),
                 'timestamp': datetime.now().isoformat()
             }

@@ -180,7 +180,7 @@ class DatabaseManager:
             self.save_conversation_history(self.conversation_history)
     
     def format_conversation_history(self, username):
-        """Format conversation history for context"""
+        """Format conversation history for context (last 5 conversations)"""
         if self.use_mongodb:
             try:
                 # Get conversations from MongoDB
@@ -188,9 +188,15 @@ class DatabaseManager:
                 if not doc or not doc.get('conversations'):
                     return ""
                 
-                txt = "\nPrevious conversation history:\n"
-                for conv in doc['conversations']:
-                    txt += f"Q: {conv['question']}\nA: {conv['answer']}\n\n"
+                # Get last 5 conversations (they're already limited to 5 when saved, but be explicit)
+                conversations = doc['conversations'][-5:]
+                
+                if not conversations:
+                    return ""
+                
+                txt = "\nPrevious conversation history (last 5 exchanges):\n"
+                for i, conv in enumerate(conversations, 1):
+                    txt += f"[{i}] Q: {conv['question']}\n   A: {conv['answer']}\n\n"
                 return txt
             except Exception as e:
                 print(f"Error formatting conversation history from MongoDB: {e}")
@@ -199,9 +205,16 @@ class DatabaseManager:
             # Fallback to JSON
             if not self.conversation_history.get(username):
                 return ""
-            txt = "\nPrevious conversation history:\n"
-            for conv in self.conversation_history[username]:
-                txt += f"Q: {conv['question']}\nA: {conv['answer']}\n\n"
+            
+            # Get last 5 conversations (they're already limited to 5 when saved, but be explicit)
+            conversations = self.conversation_history[username][-5:]
+            
+            if not conversations:
+                return ""
+            
+            txt = "\nPrevious conversation history (last 5 exchanges):\n"
+            for i, conv in enumerate(conversations, 1):
+                txt += f"[{i}] Q: {conv['question']}\n   A: {conv['answer']}\n\n"
             return txt
     
     def delete_collection(self, username):
@@ -261,14 +274,52 @@ class DatabaseManager:
                 self.save_conversation_history(self.conversation_history)
     
     def delete_file(self, username, filename):
-        """Delete a specific file for a user"""
+        """Delete a specific file for a user - removes from filesystem, ChromaDB, and database"""
         user_dirs = self.get_user_directory(username)
         filepath = os.path.join(user_dirs['pdfs'], filename)
         
+        # 1. Delete physical file from filesystem
         if os.path.exists(filepath):
-            os.remove(filepath)
+            try:
+                os.remove(filepath)
+                print(f"✅ Deleted file from filesystem: {filepath}")
+            except Exception as e:
+                print(f"⚠️ Error deleting file from filesystem: {e}")
         
-        # Remove from user collections
+        # 2. Remove from ChromaDB (delete all chunks for this file)
+        try:
+            collection = self.get_user_collection(username)
+            # Get all documents with this filename in metadata
+            # ChromaDB where clause: use $eq operator for metadata filtering
+            try:
+                results = collection.get(
+                    where={"$eq": ["filename", filename]},
+                    include=['metadatas']
+                )
+            except:
+                # Fallback: get all and filter manually
+                all_results = collection.get(include=['metadatas'])
+                if all_results and all_results.get('metadatas'):
+                    matching_ids = []
+                    for i, metadata in enumerate(all_results['metadatas']):
+                        if metadata and metadata.get('filename') == filename:
+                            matching_ids.append(all_results['ids'][i])
+                    results = {'ids': matching_ids} if matching_ids else None
+                else:
+                    results = None
+            
+            if results and results.get('ids') and len(results['ids']) > 0:
+                # Delete all chunks for this file
+                collection.delete(ids=results['ids'])
+                print(f"✅ Deleted {len(results['ids'])} chunks from ChromaDB for file: {filename}")
+            else:
+                print(f"ℹ️ No chunks found in ChromaDB for file: {filename}")
+        except Exception as e:
+            print(f"⚠️ Error deleting from ChromaDB: {e}")
+            import traceback
+            traceback.print_exc()
+        
+        # 3. Remove from user collections (MongoDB or JSON)
         if self.use_mongodb:
             try:
                 # Get current user data
@@ -278,7 +329,7 @@ class DatabaseManager:
                     if 'files' in user_data:
                         user_data['files'] = [
                             f for f in user_data['files'] 
-                            if f['filename'] != filename
+                            if f.get('filename') != filename
                         ]
                         # Update the document
                         self.user_collections_collection.update_one(
@@ -286,20 +337,24 @@ class DatabaseManager:
                             {
                                 '$set': {
                                     'data': user_data,
-                                    'updated_at': datetime.now()
+                                    'updated_at': datetime.now().isoformat()
                                 }
                             }
                         )
+                        print(f"✅ Removed file from MongoDB collections: {filename}")
             except Exception as e:
-                print(f"Error updating user collections in MongoDB: {e}")
+                print(f"⚠️ Error updating user collections in MongoDB: {e}")
         else:
             # Fallback to JSON
             if username in self.user_collections:
                 self.user_collections[username]['files'] = [
                     f for f in self.user_collections[username]['files'] 
-                    if f['filename'] != filename
+                    if f.get('filename') != filename
                 ]
                 self.save_user_data(self.user_collections)
+                print(f"✅ Removed file from JSON collections: {filename}")
+        
+        print(f"✅ Complete deletion finished for file: {filename}")
     
     def get_user_files(self, username):
         """Get list of user's PDF files"""
