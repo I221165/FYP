@@ -44,7 +44,7 @@ apiClient.interceptors.response.use(
 export const authAPI = {
   // Register new user
   register: async (username: string, email: string, password: string) => {
-    const response = await apiClient.post('/register', {
+    const response = await apiClient.post('/auth/register', {
       username,
       email,
       password,
@@ -54,7 +54,7 @@ export const authAPI = {
 
   // Login user
   login: async (username: string, password: string) => {
-    const response = await apiClient.post('/login', {
+    const response = await apiClient.post('/auth/login', {
       username,
       password,
     })
@@ -63,19 +63,19 @@ export const authAPI = {
 
   // Verify token
   verifyToken: async () => {
-    const response = await apiClient.post('/verify-token')
+    const response = await apiClient.post('/auth/verify-token')
     return response.data
   },
 
   // Logout user
   logout: async () => {
-    const response = await apiClient.post('/logout')
+    const response = await apiClient.post('/auth/logout')
     return response.data
   },
 
   // Get user stats
   getUserStats: async () => {
-    const response = await apiClient.get('/user-stats')
+    const response = await apiClient.get('/auth/user-stats')
     return response.data
   },
 }
@@ -89,7 +89,7 @@ export const pdfAPI = {
     formData.append('file', file)
     formData.append('username', username)
 
-    const response = await apiClient.post('/upload', formData, {
+    const response = await apiClient.post('/pdfs/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -99,25 +99,25 @@ export const pdfAPI = {
 
   // List user PDFs (from filesystem)
   listPDFs: async (username: string) => {
-    const response = await apiClient.get(`/list-pdfs/${username}`)
+    const response = await apiClient.get(`/pdfs/list-pdfs/${username}`)
     return response.data
   },
 
   // Get all user PDFs (filesystem + indexed with status)
   getAllPDFs: async (username: string) => {
-    const response = await apiClient.get(`/all-pdfs/${username}`)
+    const response = await apiClient.get(`/pdfs/all-pdfs/${username}`)
     return response.data
   },
 
   // Get user collections
   getCollections: async (username: string) => {
-    const response = await apiClient.get(`/collections/${username}`)
+    const response = await apiClient.get(`/pdfs/collections/${username}`)
     return response.data
   },
 
   // Delete a specific file
   deleteFile: async (username: string, filename: string) => {
-    const response = await apiClient.post('/delete-file', {
+    const response = await apiClient.post('/pdfs/delete-file', {
       username,
       filename,
     })
@@ -126,7 +126,7 @@ export const pdfAPI = {
 
   // Delete entire collection
   deleteCollection: async (username: string) => {
-    const response = await apiClient.post('/delete-collection', {
+    const response = await apiClient.post('/pdfs/delete-collection', {
       username,
     })
     return response.data
@@ -134,7 +134,7 @@ export const pdfAPI = {
 
   // Delete all user data
   deleteUserData: async (username: string) => {
-    const response = await apiClient.post('/delete-user-data', {
+    const response = await apiClient.post('/pdfs/delete-user-data', {
       username,
     })
     return response.data
@@ -146,7 +146,7 @@ export const pdfAPI = {
 export const chatAPI = {
   // Query PDF with a question
   queryPDF: async (username: string, question: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post('/query', {
+    const response = await apiClient.post('/chat/query', {
       username,
       question,
       include_audio: includeAudio,
@@ -158,13 +158,13 @@ export const chatAPI = {
   transcribeAudio: async (audioFile: Blob, language?: 'ur' | 'en') => {
     const formData = new FormData()
     formData.append('file', audioFile, 'recording.webm')
-    
+
     // Add language as form data (FastAPI will accept it as a form field)
     if (language) {
       formData.append('language', language)
     }
 
-    const response = await apiClient.post('/transcribe', formData, {
+    const response = await apiClient.post('/audio/transcribe', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -174,7 +174,7 @@ export const chatAPI = {
 
   // Text-to-Speech: Convert text to audio
   textToSpeech: async (text: string, language?: 'ur' | 'en') => {
-    const response = await apiClient.post('/text-to-speech', {
+    const response = await apiClient.post('/audio/text-to-speech', {
       text,
       language, // Optional: 'ur', 'en', or undefined for auto-detect
     })
@@ -182,10 +182,10 @@ export const chatAPI = {
   },
 
   // ==================== CHAT SESSION APIs ====================
-  
+
   // Create new chat session
   createChatSession: async (sessionName: string) => {
-    const response = await apiClient.post('/chat-sessions', {
+    const response = await apiClient.post('/chat/chat-sessions', {
       session_name: sessionName,
     })
     return response.data
@@ -193,19 +193,19 @@ export const chatAPI = {
 
   // Get all chat sessions
   getChatSessions: async () => {
-    const response = await apiClient.get('/chat-sessions')
+    const response = await apiClient.get('/chat/chat-sessions')
     return response.data
   },
 
   // Get specific chat session
   getChatSession: async (sessionId: string) => {
-    const response = await apiClient.get(`/chat-sessions/${sessionId}`)
+    const response = await apiClient.get(`/chat/chat-sessions/${sessionId}`)
     return response.data
   },
 
   // Update chat session name
   updateChatSession: async (sessionId: string, sessionName: string) => {
-    const response = await apiClient.put(`/chat-sessions/${sessionId}`, {
+    const response = await apiClient.put(`/chat/chat-sessions/${sessionId}`, {
       session_name: sessionName,
     })
     return response.data
@@ -213,13 +213,13 @@ export const chatAPI = {
 
   // Delete chat session
   deleteChatSession: async (sessionId: string) => {
-    const response = await apiClient.delete(`/chat-sessions/${sessionId}`)
+    const response = await apiClient.delete(`/chat/chat-sessions/${sessionId}`)
     return response.data
   },
 
   // Send message to specific session
   sendMessageToSession: async (sessionId: string, message: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post(`/chat-sessions/${sessionId}/messages`, {
+    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, {
       message,
       include_audio: includeAudio,
     })
@@ -229,7 +229,7 @@ export const chatAPI = {
   // Get messages from specific session
   getSessionMessages: async (sessionId: string, limit?: number) => {
     const params = limit ? { limit } : {}
-    const response = await apiClient.get(`/chat-sessions/${sessionId}/messages`, { params })
+    const response = await apiClient.get(`/chat/chat-sessions/${sessionId}/messages`, { params })
     return response.data
   },
 }

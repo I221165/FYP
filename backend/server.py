@@ -1,8 +1,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from .config import Config
-from .routes import get_router
+from config import Config
+from routers import auth, pdfs, chat, audio
 import signal
 import sys
 
@@ -32,7 +32,10 @@ app.add_middleware(
 )
 
 # ======= Register routes =======
-app.include_router(get_router())
+app.include_router(auth.router, prefix="/auth", tags=["Authentication"])
+app.include_router(pdfs.router, prefix="/pdfs", tags=["PDF Management"])
+app.include_router(chat.router, prefix="/chat", tags=["Chatbot"])
+app.include_router(audio.router, prefix="/audio", tags=["Speech Services"])
 
-# ======= Run with: uvicorn backend.f_server:app --reload --port 5050 =======
+# ======= Run with: uvicorn backend.server:app --reload --port 5050 =======
 

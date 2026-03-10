@@ -9,9 +9,9 @@ def secure_filename(filename):
     filename = filename.strip('. ')
     return filename or 'upload'
 import pdfplumber
-from .config import Config
-from .database import db_manager
-from .auth import update_user_stats
+from config import Config
+from database import db_manager
+from auth import update_user_stats
 
 class PDFProcessor:
     @staticmethod

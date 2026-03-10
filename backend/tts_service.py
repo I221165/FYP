@@ -4,8 +4,8 @@ import scipy.io.wavfile as wav
 import numpy as np
 import hashlib
 from typing import Optional, Dict
-from .tts_engine import BilingualTTSEngine
-from .chatbot import ChatbotProcessor
+from tts_engine import BilingualTTSEngine
+from chatbot import ChatbotProcessor
 
 # Initialize TTS engine (singleton pattern)
 _tts_engine: Optional[BilingualTTSEngine] = None

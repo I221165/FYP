@@ -1,12 +1,8 @@
 import requests
 import re
-from .config import Config
-from .database import db_manager
-from .auth import update_user_stats, get_user_stats
-from .translator import Translator
-
-# Initialize translator
-translator = Translator()
+from config import Config
+from database import db_manager
+from auth import update_user_stats, get_user_stats
 
 class ChatbotProcessor:
     @staticmethod
