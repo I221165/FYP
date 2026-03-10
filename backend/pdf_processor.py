@@ -1,7 +1,13 @@
 import os
 import re
 from datetime import datetime
-from werkzeug.utils import secure_filename
+def secure_filename(filename):
+    """Simple secure filename — strips path components and replaces unsafe chars."""
+    import re as _re
+    filename = os.path.basename(filename)
+    filename = _re.sub(r'[^\w\s\-.]', '_', filename)
+    filename = filename.strip('. ')
+    return filename or 'upload'
 import pdfplumber
 from .config import Config
 from .database import db_manager
