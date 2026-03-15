@@ -44,6 +44,25 @@ class DatabaseManager:
         os.makedirs(db_dir, exist_ok=True)
         return {'root': user_dir, 'pdfs': pdf_dir, 'db': db_dir}
     
+    def _sanitize_collection_name(self, name: str) -> str:
+        """
+        Sanitize username to meet ChromaDB collection name requirements:
+        - 3-512 chars
+        - Alphanumeric, underscores, hyphens
+        - Starts/ends with alphanumeric
+        - No two consecutive periods (if periods were allowed)
+        """
+        import re
+        # Replace invalid chars with underscore
+        sanitized = re.sub(r'[^a-zA-Z0-9_-]', '_', name)
+        # Ensure it starts and ends with alphanumeric
+        sanitized = re.sub(r'^[^a-zA-Z0-9]+', '', sanitized)
+        sanitized = re.sub(r'[^a-zA-Z0-9]+$', '', sanitized)
+        # Ensure it's not empty and at least 3 chars, fallback to a default if so
+        if not sanitized or len(sanitized) < 3:
+            sanitized = f"user_{sanitized}" if sanitized else "user_default"
+        return sanitized
+
     def get_user_collection(self, username):
         """Get or create ChromaDB collection for user"""
         user_dirs = self.get_user_directory(username)
@@ -51,7 +70,8 @@ class DatabaseManager:
             path=user_dirs['db'], 
             settings=Settings(anonymized_telemetry=False)
         )
-        name = f"user_collection_{username}"
+        sanitized_username = self._sanitize_collection_name(username)
+        name = f"user_collection_{sanitized_username}"
         return client.get_or_create_collection(
             name=name, 
             metadata={"hnsw:space": "cosine", "username": username}
@@ -227,7 +247,8 @@ class DatabaseManager:
             path=user_dirs['db'], 
             settings=Settings(anonymized_telemetry=False)
         )
-        collection_name = f"user_collection_{username}"
+        sanitized_username = self._sanitize_collection_name(username)
+        collection_name = f"user_collection_{sanitized_username}"
         try:
             client.delete_collection(name=collection_name)
         except Exception:
