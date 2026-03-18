@@ -274,11 +274,13 @@ class TestTranscriber:
 class TestIntegrationScenarios:
     """Integration tests for multi-component workflows"""
     
-    @patch('backend.chatbot.db_manager')
-    @patch('backend.chatbot.requests.post')
-    def test_query_pdf_with_mocked_api(self, mock_post, mock_db):
+    @patch('backend.services.generation_service.get_user_stats', return_value=None)
+    @patch('backend.services.generation_service.db_manager')
+    @patch('backend.services.retrieval_service.db_manager')
+    @patch('backend.services.generation_service.requests.post')
+    def test_query_pdf_with_mocked_api(self, mock_post, mock_retrieval_db, mock_gen_db, mock_stats):
         """Test end-to-end PDF query with mocked dependencies"""
-        # Arrange - Mock ChromaDB collection
+        # Arrange - Mock ChromaDB collection (used by retrieval_service)
         mock_collection = Mock()
         mock_collection.query.return_value = {
             'documents': [["Machine learning is a subset of AI.", 
@@ -289,9 +291,14 @@ class TestIntegrationScenarios:
                            'username': 'test_user'}]],
             'distances': [[0.25, 0.30, 0.35]]
         }
-        mock_db.get_user_collection.return_value = mock_collection
-        mock_db.conversation_history = {}
-        
+        mock_retrieval_db.get_user_collection.return_value = mock_collection
+
+        # Mock generation_service db_manager (conversation history path)
+        mock_gen_db.use_mongodb = False
+        mock_gen_db.conversation_history = {}
+        mock_gen_db.format_conversation_history.return_value = ""
+        mock_gen_db.update_conversation_history = Mock()
+
         # Mock Groq API response
         mock_response = Mock()
         mock_response.json.return_value = {
@@ -315,10 +322,10 @@ class TestIntegrationScenarios:
         assert 'relevance_score' in result
         assert result['relevance_score'] > 0.5  # Good relevance (1 - 0.25 = 0.75)
         
-        # Verify ChromaDB was queried
+        # Verify ChromaDB was queried via retrieval_service
         mock_collection.query.assert_called_once()
         
-        # Verify Groq API was called
+        # Verify Groq API was called via generation_service
         mock_post.assert_called_once()
         
         print(f"✅ Integration test passed")

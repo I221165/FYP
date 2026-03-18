@@ -4,83 +4,91 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Request
 from fastapi.responses import JSONResponse
-from auth import get_current_user, update_user_stats
-from pdf_processor import PDFProcessor
-from database import db_manager
+
+from auth import get_current_user
+from services import ingestion_service, corpus_service
 
 router = APIRouter()
+
+
+# ──────────────────────────────── upload ─────────────────────────────────────
 
 @router.options('/upload')
 async def upload_options():
     return JSONResponse(content={}, status_code=200)
 
+
 @router.post('/upload')
 def upload_file(
     file: UploadFile = File(...),
     username: str = Form(...),
-    current_user: str = Depends(get_current_user)
+    current_user: str = Depends(get_current_user),
 ):
-    try:
-        uname = (username or '').strip()
-        if not uname:
-            raise HTTPException(status_code=400, detail='Username cannot be empty')
-        if current_user != uname:
-            raise HTTPException(status_code=403, detail='Unauthorized access')
+    """Upload and index a PDF file for the authenticated user."""
+    uname = (username or '').strip()
+    if not uname:
+        raise HTTPException(status_code=400, detail='Username cannot be empty')
+    if current_user != uname:
+        raise HTTPException(status_code=403, detail='Unauthorized access')
 
-        result = PDFProcessor.process_pdf_upload(file, uname)
-        return result
+    try:
+        return ingestion_service.process_pdf_upload(file, uname)
     except HTTPException:
         raise
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f'Failed to process PDF: {str(e)}')
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'Failed to process PDF: {str(exc)}')
+
+
+# ──────────────────────────────── listing ────────────────────────────────────
 
 @router.get('/list-pdfs/{username}')
 def list_pdfs(username: str, current_user: str = Depends(get_current_user)):
-    """List all PDF files for a user (from filesystem)"""
+    """List all PDF files present on the filesystem for a user."""
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
-    files = PDFProcessor.list_user_pdfs(username)
+    files = ingestion_service.list_user_pdfs(username)
     return {'files': files}
+
 
 @router.get('/collections/{username}')
 def get_user_collections(username: str, current_user: str = Depends(get_current_user)):
-    """Get indexed PDF files from database"""
+    """Get indexed PDF files from MongoDB for a user."""
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
-    files = db_manager.get_user_files(username)
+    files = corpus_service.get_user_files(username)
     return {'files': files}
+
 
 @router.get('/all-pdfs/{username}')
 def get_all_user_pdfs(username: str, current_user: str = Depends(get_current_user)):
-    """Get all PDFs (filesystem + indexed) with indexing status"""
+    """
+    Return all PDFs (filesystem + indexed) annotated with indexing status.
+    Results are sorted newest-first.
+    """
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
-    
-    # Get files from filesystem
-    filesystem_files = PDFProcessor.list_user_pdfs(username)
-    filesystem_filenames = {f['filename'] for f in filesystem_files}
-    
-    # Get indexed files from database
-    indexed_files = db_manager.get_user_files(username)
-    indexed_filenames = {f.get('filename', '') for f in indexed_files if isinstance(f, dict)}
-    
-    # Combine: mark which files are indexed
+
+    filesystem_files    = ingestion_service.list_user_pdfs(username)
+    indexed_files       = corpus_service.get_user_files(username)
+    indexed_filenames   = {f.get('filename', '') for f in indexed_files if isinstance(f, dict)}
+
     all_files = []
     for file_info in filesystem_files:
-        filename = file_info['filename']
-        file_info['is_indexed'] = filename in indexed_filenames
+        file_info['is_indexed'] = file_info['filename'] in indexed_filenames
         all_files.append(file_info)
-    
-    # Sort by upload time (newest first)
+
     all_files.sort(key=lambda x: x.get('upload_time', ''), reverse=True)
-    
+
     return {
-        'files': all_files,
-        'total_count': len(all_files),
-        'indexed_count': len(indexed_filenames)
+        'files':         all_files,
+        'total_count':   len(all_files),
+        'indexed_count': len(indexed_filenames),
     }
+
+
+# ──────────────────────────────── delete ─────────────────────────────────────
 
 @router.post('/delete-file')
 async def delete_file(request: Request, current_user: str = Depends(get_current_user)):
@@ -99,13 +107,11 @@ async def delete_file(request: Request, current_user: str = Depends(get_current_
         raise HTTPException(status_code=403, detail='Unauthorized access')
 
     try:
-        db_manager.delete_file(username, filename)
-        files = db_manager.get_user_files(username)
-        current_pdf_count = len(files)
-        update_user_stats(username, pdf_count=current_pdf_count)
+        corpus_service.delete_file(username, filename)
         return {'message': f'File {filename} deleted successfully'}
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f'Failed to delete file: {str(e)}')
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'Failed to delete file: {str(exc)}')
+
 
 @router.post('/delete-collection')
 async def delete_collection(request: Request, current_user: str = Depends(get_current_user)):
@@ -120,8 +126,10 @@ async def delete_collection(request: Request, current_user: str = Depends(get_cu
     username = (data['username'] or '').strip()
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
-    db_manager.delete_collection(username)
+
+    corpus_service.delete_collection(username)
     return {'message': 'Collection deleted successfully'}
+
 
 @router.post('/delete-user-data')
 async def delete_user_data(request: Request, current_user: str = Depends(get_current_user)):
@@ -136,5 +144,6 @@ async def delete_user_data(request: Request, current_user: str = Depends(get_cur
     username = (data['username'] or '').strip()
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
-    db_manager.delete_user_data(username)
+
+    corpus_service.delete_user_data(username)
     return {'message': 'All user data deleted successfully'}
