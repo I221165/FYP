@@ -12,6 +12,10 @@ if _BACKEND_DIR not in _sys.path:
 
 import re
 from database import db_manager
+from services.embedding_service import EmbeddingService
+from services.reranker_service import RerankerService
+from services.corpus_service import plan_query_scope
+from schemas.retrieval import RetrievedChunk, RetrievalResult
 
 
 # ──────────────────────────────────────────────
@@ -80,31 +84,89 @@ def augment_question_with_context(question: str, session_context: list) -> str:
 # Core retrieval
 # ──────────────────────────────────────────────
 
-def query_chunks(username: str, question: str, n_results: int = 4) -> dict:
+def query_chunks(username: str, question: str, n_results: int = 12, top_k: int = 4, active_doc_id: str = None) -> RetrievalResult:
     """
-    Query the user's ChromaDB collection for the most relevant chunks.
+    1. Plan scope (private/global)
+    2. Retrieve raw chunks
+    3. Convert to RetrievedChunk
+    4. Rerank
+    5. Return structured RetrievalResult
+    """
+    scope_plan = plan_query_scope(username, active_doc_id)
+    candidates = []
+    
+    query_embeddings = [EmbeddingService.embed_query(question)]
 
-    Returns a dict with keys:
-        documents  – list of matching text chunks
-        metadatas  – list of chunk metadata dicts
-        distances  – list of cosine distances (lower = more similar)
-    Raises ValueError if no documents were found at all.
-    """
-    collection = db_manager.get_user_collection(username)
-    results = collection.query(
-        query_texts=[question],
-        n_results=n_results,
-        include=['metadatas', 'distances', 'documents'],
+    # 1. Private Retrieval
+    if scope_plan.use_private:
+        try:
+            collection = db_manager.get_user_collection(username)
+            results = collection.query(
+                query_embeddings=query_embeddings,
+                n_results=n_results,
+                include=['metadatas', 'distances', 'documents'],
+            )
+            if results and results['documents'] and results['documents'][0]:
+                for i in range(len(results['documents'][0])):
+                    meta = results['metadatas'][0][i]
+                    if scope_plan.active_doc_id and meta.get('filename') != scope_plan.active_doc_id:
+                        continue
+                    
+                    chunk = RetrievedChunk(
+                        chunk_id=results['ids'][0][i],
+                        text=results['documents'][0][i],
+                        metadata=meta,
+                        source_name=meta.get('filename', 'Unknown'),
+                        source_scope="private",
+                        vector_score=1.0 - results['distances'][0][i]
+                    )
+                    candidates.append(chunk)
+        except Exception:
+            pass
+
+    # 2. Global Retrieval Fallback/Addition
+    if scope_plan.use_global and (not candidates or scope_plan.fallback_allowed):
+        try:
+            global_collection = db_manager.get_global_collection()
+            g_results = global_collection.query(
+                query_embeddings=query_embeddings,
+                n_results=n_results,
+                include=['metadatas', 'distances', 'documents'],
+            )
+            if g_results and g_results['documents'] and g_results['documents'][0]:
+                for i in range(len(g_results['documents'][0])):
+                    meta = g_results['metadatas'][0][i]
+                    chunk = RetrievedChunk(
+                        chunk_id=g_results['ids'][0][i],
+                        text=g_results['documents'][0][i],
+                        metadata=meta,
+                        source_name=meta.get('filename', 'Global Document'),
+                        source_scope="global",
+                        vector_score=1.0 - g_results['distances'][0][i]
+                    )
+                    candidates.append(chunk)
+        except Exception:
+            pass
+            
+    # 3. Reranking
+    if candidates:
+        final_chunks = RerankerService.rerank(question, candidates, top_k=top_k)
+        used_reranker = True
+    else:
+        final_chunks = []
+        used_reranker = False
+        
+    source_summary = "Private docs"
+    if not candidates:
+        source_summary = "None"
+    elif any(c.source_scope == "global" for c in final_chunks):
+        source_summary = "Hybrid (Private + Global)" if any(c.source_scope == "private" for c in final_chunks) else "Global corpus"
+        
+    return RetrievalResult(
+        query=question,
+        scope_plan=scope_plan,
+        candidates=candidates,
+        final_chunks=final_chunks,
+        used_reranker=used_reranker,
+        retrieval_source_summary=source_summary
     )
-    documents = results['documents'][0]
-    metadatas = results['metadatas'][0]
-    distances = results['distances'][0]
-
-    if not documents:
-        raise ValueError("No relevant information found in your PDFs.")
-
-    return {
-        'documents': documents,
-        'metadatas': metadatas,
-        'distances': distances,
-    }

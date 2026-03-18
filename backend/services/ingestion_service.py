@@ -19,6 +19,7 @@ from config import Config
 from auth import update_user_stats
 from database import db_manager
 from services.corpus_service import add_file_to_corpus, get_user_files
+from services.embedding_service import EmbeddingService
 
 
 # ──────────────────────────────────────────────
@@ -145,9 +146,10 @@ def process_pdf_upload(file, username: str) -> dict:
         'local_path':  filepath,
     }
     chunks = split_text_into_chunks(text)
+    embeddings = EmbeddingService.embed_documents(chunks)
 
     # Persist to ChromaDB + MongoDB
-    add_file_to_corpus(username, filename, metadata, chunks)
+    add_file_to_corpus(username, filename, metadata, chunks, embeddings)
 
     # Refresh user stat
     files = get_user_files(username)

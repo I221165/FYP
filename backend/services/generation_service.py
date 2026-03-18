@@ -21,6 +21,7 @@ from services.retrieval_service import (
 )
 from services.session_service import format_history as format_session_history
 from database import db_manager
+from schemas.answer import GroundedAnswer
 
 
 # ──────────────────────────────────────────────
@@ -147,26 +148,25 @@ def generate_answer(username: str, question: str, session_id: str = None) -> dic
     augmented_question = augment_question_with_context(question, session_context)
 
     # 4. Semantic retrieval
-    try:
-        retrieval = query_chunks(username, augmented_question)
-    except ValueError as exc:
-        return {"answer": str(exc), "context": None}
-
-    documents = retrieval["documents"]
-    metadatas = retrieval["metadatas"]
-    distances = retrieval["distances"]
+    retrieval = query_chunks(username, augmented_question)
 
     # 5. Relevance gate
-    if distances[0] > RELEVANCE_CUTOFF:
-        return {
-            "answer": "No sufficiently relevant information found in your PDFs.",
-            "metadata": metadatas[0],
-            "relevance_score": 1 - distances[0],
-        }
+    if not retrieval.final_chunks:
+        return GroundedAnswer(
+            answer_text="No sufficiently relevant information found in your PDFs.",
+            source_origin="None",
+            used_private_docs=False,
+            used_global_corpus=retrieval.scope_plan.use_global if retrieval.scope_plan else False,
+            not_found_in_user_docs=True,
+            supporting_chunk_ids=[],
+            active_source_name=None,
+            confidence="low"
+        ).model_dump() | {"metadata": None, "relevance_score": 0.0, "answer": "No sufficiently relevant information found in your PDFs."}
+
+    best_chunk = retrieval.final_chunks[0]
 
     # 6. Build context string and conversation history  
-    combined_context = "\n\n---\n\n".join(documents[:3])
-    metadata = metadatas[0]
+    combined_context = "\n\n---\n\n".join([c.text for c in retrieval.final_chunks[:3]])
 
     if session_id:
         conversation_history = format_session_history(session_id)
@@ -194,8 +194,20 @@ def generate_answer(username: str, question: str, session_id: str = None) -> dic
     if user_stats:
         update_user_stats(username, query_count=user_stats.get("total_queries", 0) + 1)
 
-    return {
+    grounded_answer = GroundedAnswer(
+        answer_text=answer,
+        source_origin=retrieval.retrieval_source_summary,
+        used_private_docs=any(c.source_scope == "private" for c in retrieval.final_chunks),
+        used_global_corpus=any(c.source_scope == "global" for c in retrieval.final_chunks),
+        not_found_in_user_docs=not any(c.source_scope == "private" for c in retrieval.final_chunks),
+        supporting_chunk_ids=[c.chunk_id for c in retrieval.final_chunks],
+        active_source_name=best_chunk.source_name,
+        confidence="high" if len(retrieval.final_chunks) > 0 else "low"
+    )
+
+    # Return dict with backward-compatible legacy keys injected
+    return grounded_answer.model_dump() | {
         "answer": answer,
-        "metadata": metadata,
-        "relevance_score": 1 - distances[0],
+        "metadata": best_chunk.metadata,
+        "relevance_score": best_chunk.rerank_score if best_chunk.rerank_score is not None else best_chunk.vector_score,
     }

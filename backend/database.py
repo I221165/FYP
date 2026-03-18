@@ -63,6 +63,19 @@ class DatabaseManager:
             sanitized = f"user_{sanitized}" if sanitized else "user_default"
         return sanitized
 
+    def get_global_collection(self):
+        """Get or create the global ChromaDB collection for platform-wide documents."""
+        global_db_dir = os.path.join(Config.BASE_USER_DIR, "global_db")
+        os.makedirs(global_db_dir, exist_ok=True)
+        client = PersistentClient(
+            path=global_db_dir, 
+            settings=Settings(anonymized_telemetry=False)
+        )
+        return client.get_or_create_collection(
+            name="global_collection", 
+            metadata={"hnsw:space": "cosine", "scope": "global"}
+        )
+
     def get_user_collection(self, username):
         """Get or create ChromaDB collection for user"""
         user_dirs = self.get_user_directory(username)
@@ -397,15 +410,20 @@ class DatabaseManager:
                 return []
             return self.user_collections[username].get('files', [])
     
-    def add_file_to_collection(self, username, filename, metadata, chunks):
+    def add_file_to_collection(self, username, filename, metadata, chunks, embeddings=None):
         """Add file to user's collection"""
         ids = [f"{filename}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_chunk_{i}" for i in range(len(chunks))]
         coll = self.get_user_collection(username)
-        coll.add(
-            documents=chunks, 
-            ids=ids, 
-            metadatas=[{**metadata, 'chunk_index': i} for i in range(len(chunks))]
-        )
+        
+        add_kwargs = {
+            "documents": chunks,
+            "ids": ids,
+            "metadatas": [{**metadata, 'chunk_index': i} for i in range(len(chunks))]
+        }
+        if embeddings is not None:
+            add_kwargs["embeddings"] = embeddings
+            
+        coll.add(**add_kwargs)
         
         # Update user collections
         if self.use_mongodb:

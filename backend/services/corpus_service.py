@@ -13,6 +13,35 @@ if _BACKEND_DIR not in _sys.path:
 
 from database import db_manager
 from auth import update_user_stats
+from schemas.retrieval import QueryScopePlan
+
+
+# ──────────────────────────────────────────────
+# Query Scope Planning
+# ──────────────────────────────────────────────
+
+def plan_query_scope(username: str, active_doc_id: str = None) -> QueryScopePlan:
+    """
+    Determine whether to search private user docs, global corpus, or both.
+    Deterministic planning based on inputs.
+    """
+    if active_doc_id:
+        return QueryScopePlan(
+            mode="private",
+            use_private=True,
+            use_global=False,
+            active_doc_id=active_doc_id,
+            fallback_allowed=False,
+            reason="Active document explicitly specified."
+        )
+    
+    return QueryScopePlan(
+        mode="hybrid",
+        use_private=True,
+        use_global=True,
+        fallback_allowed=True,
+        reason="No specific document selected; searching private first with global fallback allowed."
+    )
 
 
 # ──────────────────────────────────────────────
@@ -31,10 +60,10 @@ def get_user_files(username: str) -> list:
 # Write / index
 # ──────────────────────────────────────────────
 
-def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: list) -> None:
+def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: list, embeddings: list = None) -> None:
     """
     Persist a processed PDF to the user's corpus:
-      1. Stores text *chunks* in ChromaDB with *metadata*.
+      1. Stores text *chunks* in ChromaDB with *metadata* (and explicit *embeddings*).
       2. Updates the MongoDB user_collections record.
 
     Args:
@@ -42,8 +71,9 @@ def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: lis
         filename: Sanitised PDF filename.
         metadata: Dict with upload_time, page_count, local_path, username.
         chunks:   List of text chunk strings from ingestion_service.
+        embeddings: List of explicit embedding vectors for the chunks.
     """
-    db_manager.add_file_to_collection(username, filename, metadata, chunks)
+    db_manager.add_file_to_collection(username, filename, metadata, chunks, embeddings)
 
 
 # ──────────────────────────────────────────────

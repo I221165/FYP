@@ -185,7 +185,7 @@ async def send_message_to_session(
         # Persist the message to the session
         session_service.add_message(session_id, question, result['answer'])
 
-        return {
+        response_data = {
             'question':       question,
             'answer':         result['answer'],
             'metadata':       result.get('metadata'),
@@ -193,6 +193,14 @@ async def send_message_to_session(
             'relevance_score': result.get('relevance_score'),
             'timestamp':      datetime.now().isoformat(),
         }
+
+        for key in ['source_origin', 'used_private_docs', 'used_global_corpus', 
+                   'not_found_in_user_docs', 'supporting_chunk_ids', 
+                   'active_source_name', 'confidence']:
+            if key in result:
+                response_data[key] = result[key]
+
+        return response_data
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f'Failed to process message: {str(exc)}')
 
