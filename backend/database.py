@@ -76,6 +76,48 @@ class DatabaseManager:
             metadata={"hnsw:space": "cosine", "scope": "global"}
         )
 
+    def _get_ids_for_filename(self, collection, filename):
+        """Get vector IDs for a specific filename from a Chroma collection."""
+        try:
+            results = collection.get(
+                where={"$eq": ["filename", filename]},
+                include=['metadatas']
+            )
+            return results.get('ids', []) if results else []
+        except Exception:
+            try:
+                all_results = collection.get(include=['metadatas'])
+                if all_results and all_results.get('metadatas'):
+                    matching_ids = []
+                    for i, metadata in enumerate(all_results['metadatas']):
+                        if metadata and metadata.get('filename') == filename:
+                            matching_ids.append(all_results['ids'][i])
+                    return matching_ids
+            except Exception:
+                return []
+        return []
+
+    def delete_chunks_by_filename(self, collection, filename):
+        """Delete all chunks belonging to a specific filename in a collection."""
+        ids = self._get_ids_for_filename(collection, filename)
+        if ids:
+            collection.delete(ids=ids)
+        return len(ids)
+
+    def get_global_indexed_filenames(self):
+        """Return a set of filenames currently indexed in global collection."""
+        names = set()
+        collection = self.get_global_collection()
+        try:
+            results = collection.get(include=['metadatas'])
+            if results and results.get('metadatas'):
+                for metadata in results['metadatas']:
+                    if metadata and metadata.get('filename'):
+                        names.add(metadata['filename'])
+        except Exception:
+            return set()
+        return names
+
     def get_user_collection(self, username):
         """Get or create ChromaDB collection for user"""
         user_dirs = self.get_user_directory(username)
@@ -326,29 +368,9 @@ class DatabaseManager:
         # 2. Remove from ChromaDB (delete all chunks for this file)
         try:
             collection = self.get_user_collection(username)
-            # Get all documents with this filename in metadata
-            # ChromaDB where clause: use $eq operator for metadata filtering
-            try:
-                results = collection.get(
-                    where={"$eq": ["filename", filename]},
-                    include=['metadatas']
-                )
-            except:
-                # Fallback: get all and filter manually
-                all_results = collection.get(include=['metadatas'])
-                if all_results and all_results.get('metadatas'):
-                    matching_ids = []
-                    for i, metadata in enumerate(all_results['metadatas']):
-                        if metadata and metadata.get('filename') == filename:
-                            matching_ids.append(all_results['ids'][i])
-                    results = {'ids': matching_ids} if matching_ids else None
-                else:
-                    results = None
-            
-            if results and results.get('ids') and len(results['ids']) > 0:
-                # Delete all chunks for this file
-                collection.delete(ids=results['ids'])
-                print(f"✅ Deleted {len(results['ids'])} chunks from ChromaDB for file: {filename}")
+            deleted_count = self.delete_chunks_by_filename(collection, filename)
+            if deleted_count > 0:
+                print(f"✅ Deleted {deleted_count} chunks from ChromaDB for file: {filename}")
             else:
                 print(f"ℹ️ No chunks found in ChromaDB for file: {filename}")
         except Exception as e:
@@ -379,6 +401,15 @@ class DatabaseManager:
                             }
                         )
                         print(f"✅ Removed file from MongoDB collections: {filename}")
+
+                # Also remove from all chat session attachments for this user.
+                self.chat_sessions_collection.update_many(
+                    {'username': username},
+                    {
+                        '$pull': {'attached_docs': filename},
+                        '$set': {'updated_at': datetime.now(timezone.utc)}
+                    }
+                )
             except Exception as e:
                 print(f"⚠️ Error updating user collections in MongoDB: {e}")
         else:
@@ -412,8 +443,10 @@ class DatabaseManager:
     
     def add_file_to_collection(self, username, filename, metadata, chunks, embeddings=None):
         """Add file to user's collection"""
-        ids = [f"{filename}_{datetime.now().strftime('%Y%m%d_%H%M%S')}_chunk_{i}" for i in range(len(chunks))]
         coll = self.get_user_collection(username)
+        # Idempotent indexing: remove previous chunks for the same filename.
+        self.delete_chunks_by_filename(coll, filename)
+        ids = [f"{filename}_chunk_{i}" for i in range(len(chunks))]
         
         add_kwargs = {
             "documents": chunks,
@@ -434,6 +467,10 @@ class DatabaseManager:
                     user_data = user_doc['data']
                     if 'files' not in user_data:
                         user_data['files'] = []
+                    user_data['files'] = [
+                        f for f in user_data['files']
+                        if f.get('filename') != filename
+                    ]
                     user_data['files'].append({
                         'filename': filename,
                         'upload_time': metadata['upload_time'],
@@ -473,6 +510,10 @@ class DatabaseManager:
         else:
             # Fallback to JSON
             self.user_collections.setdefault(username, {'collection_name': coll.name, 'files': []})
+            self.user_collections[username]['files'] = [
+                f for f in self.user_collections[username]['files']
+                if f.get('filename') != filename
+            ]
             self.user_collections[username]['files'].append({
                 'filename': filename,
                 'upload_time': metadata['upload_time'],
@@ -495,7 +536,8 @@ class DatabaseManager:
                     'created_at': datetime.now(),
                     'updated_at': datetime.now(),
                     'messages': [],
-                    'message_count': 0
+                    'message_count': 0,
+                    'attached_docs': []
                 }
                 self.chat_sessions_collection.insert_one(session_doc)
                 return session_doc
@@ -552,6 +594,25 @@ class DatabaseManager:
                 return False
         return False
     
+    def rename_chat_session(self, session_id, new_name):
+        """Rename an existing chat session"""
+        if self.use_mongodb:
+            try:
+                result = self.chat_sessions_collection.update_one(
+                    {'session_id': session_id},
+                    {
+                        '$set': {
+                            'session_name': new_name,
+                            'updated_at': datetime.now(timezone.utc)
+                        }
+                    }
+                )
+                return result.modified_count > 0
+            except Exception as e:
+                print(f"Error renaming chat session: {e}")
+                return False
+        return False
+
     def delete_chat_session(self, session_id):
         """Delete a chat session"""
         if self.use_mongodb:
@@ -560,6 +621,45 @@ class DatabaseManager:
                 return True
             except Exception as e:
                 print(f"Error deleting chat session: {e}")
+                return False
+        return False
+        
+    def attach_docs_to_chat_session(self, session_id, docs: list):
+        """Attach a list of document filenames securely to a chat session"""
+        if self.use_mongodb:
+            try:
+                # Use $addToSet with $each to ensure no duplicates
+                self.chat_sessions_collection.update_one(
+                    {'session_id': session_id},
+                    {
+                        '$addToSet': {
+                            'attached_docs': {'$each': docs}
+                        },
+                        '$set': {'updated_at': datetime.now()}
+                    }
+                )
+                return True
+            except Exception as e:
+                print(f"Error attaching docs to session: {e}")
+                return False
+        return False
+
+    def detach_doc_from_chat_session(self, session_id, filename):
+        """Detach a document filename securely from a chat session"""
+        if self.use_mongodb:
+            try:
+                result = self.chat_sessions_collection.update_one(
+                    {'session_id': session_id},
+                    {
+                        '$pull': {
+                            'attached_docs': filename
+                        },
+                        '$set': {'updated_at': datetime.now(timezone.utc)}
+                    }
+                )
+                return result.modified_count > 0
+            except Exception as e:
+                print(f"Error detaching document from chat session: {e}")
                 return False
         return False
     

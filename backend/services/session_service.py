@@ -47,6 +47,16 @@ def delete_session(session_id: str) -> bool:
     return db_manager.delete_chat_session(session_id)
 
 
+def attach_docs(session_id: str, docs: list) -> bool:
+    """Attach a list of document filenames to a chat session."""
+    return db_manager.attach_docs_to_chat_session(session_id, docs)
+
+
+def detach_doc(session_id: str, filename: str) -> bool:
+    """Detach a document from a chat session."""
+    return db_manager.detach_doc_from_chat_session(session_id, filename)
+
+
 # ──────────────────────────────────────────────
 # Message management
 # ──────────────────────────────────────────────

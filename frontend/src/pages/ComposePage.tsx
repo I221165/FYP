@@ -1,8 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { 
-  ArrowLeft, 
-  Upload, 
+import {
+  ArrowLeft,
+  Upload,
   FileText,
   Play,
   CheckCircle,
@@ -15,6 +15,7 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react'
+import { quizAPI, pdfAPI } from '../services/api'
 
 interface Document {
   id: string
@@ -53,8 +54,8 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
   const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ur'>('en')
-  const [quizTopic, setQuizTopic] = useState('')
-  const [quizType, setQuizType] = useState<'document' | 'topic' | 'general'>('document')
+  const [mcqCount, setMcqCount] = useState(5)
+  const [includeShort, setIncludeShort] = useState(false)
   const [questions, setQuestions] = useState<QuizQuestion[]>([])
   const [currentQuestion, setCurrentQuestion] = useState(0)
   const [quizStarted, setQuizStarted] = useState(false)
@@ -62,7 +63,9 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
   const [showAnswers, setShowAnswers] = useState(false)
   const [result, setResult] = useState<QuizResult | null>(null)
   const [timeLeft, setTimeLeft] = useState(1800) // 30 minutes in seconds
-  
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [streamText, setStreamText] = useState('')
+
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   // Timer effect
@@ -83,21 +86,27 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files
-    if (!files) return
+    if (!files || files.length === 0) return
 
     setIsUploading(true)
-    
+    const username = localStorage.getItem('username') || ''
+
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
-      const newDoc: Document = {
-        id: Date.now().toString() + i,
-        name: file.name,
-        size: file.size,
-        type: file.type
+      try {
+        await pdfAPI.uploadPDF(file, username)
+        const newDoc: Document = {
+          id: Date.now().toString() + i,
+          name: file.name,
+          size: file.size,
+          type: file.type
+        }
+        setUploadedDocs(prev => [...prev, newDoc])
+      } catch (err) {
+        console.error("Failed to upload", err)
       }
-      setUploadedDocs(prev => [...prev, newDoc])
     }
-    
+
     setIsUploading(false)
   }
 
@@ -105,64 +114,44 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
     setUploadedDocs(prev => prev.filter(doc => doc.id !== docId))
   }
 
-  const generateQuiz = () => {
-    // Simulate quiz generation based on topic and language
-    const sampleQuestions: QuizQuestion[] = [
-      {
-        id: '1',
-        type: 'mcq',
-        question: selectedLanguage === 'ur' 
-          ? 'مندرجہ ذیل میں سے کون سا AI کا سب سے اہم اجزاء ہے؟'
-          : 'Which of the following is the most important component of AI?',
-        options: selectedLanguage === 'ur' 
-          ? ['مشین لرننگ', 'ڈیپ لرننگ', 'نیورل نیٹ ورک', 'تمام درست ہیں']
-          : ['Machine Learning', 'Deep Learning', 'Neural Networks', 'All of the above'],
-        correctAnswer: selectedLanguage === 'ur' ? 'تمام درست ہیں' : 'All of the above',
-        marks: 1
-      },
-      {
-        id: '2',
-        type: 'mcq',
-        question: selectedLanguage === 'ur'
-          ? 'AI میں ڈیٹا کی کتنی قسمیں ہوتی ہیں؟'
-          : 'How many types of data are there in AI?',
-        options: selectedLanguage === 'ur'
-          ? ['دو', 'تین', 'چار', 'پانچ']
-          : ['Two', 'Three', 'Four', 'Five'],
-        correctAnswer: selectedLanguage === 'ur' ? 'تین' : 'Three',
-        marks: 1
-      },
-      {
-        id: '3',
-        type: 'short',
-        question: selectedLanguage === 'ur'
-          ? 'AI میں Supervised Learning کو تفصیل سے بیان کریں۔'
-          : 'Explain Supervised Learning in AI in detail.',
-        correctAnswer: selectedLanguage === 'ur'
-          ? 'Supervised Learning ایک قسم کی مشین لرننگ ہے جہاں الگورتھم کو لیبل شدہ ڈیٹا فراہم کیا جاتا ہے۔'
-          : 'Supervised Learning is a type of machine learning where algorithms are provided with labeled data.',
-        marks: 4
-      },
-      {
-        id: '4',
-        type: 'short',
-        question: selectedLanguage === 'ur'
-          ? 'Neural Networks کی تعمیر میں کون سے عوامل اہم ہیں؟'
-          : 'What factors are important in building Neural Networks?',
-        correctAnswer: selectedLanguage === 'ur'
-          ? 'Neural Networks کی تعمیر میں layers کی تعداد، activation functions، اور optimization algorithms اہم ہیں۔'
-          : 'Important factors include number of layers, activation functions, and optimization algorithms.',
-        marks: 4
-      }
-    ]
+  const generateQuiz = async () => {
+    const username = localStorage.getItem('username') || ''
+    if (!username) return
 
-    setQuestions(sampleQuestions)
-    setQuizStarted(true)
-    setTimeLeft(1800)
+    setIsGenerating(true)
+    setStreamText('')
+
+    try {
+      const docIds = uploadedDocs.map(doc => doc.name)
+
+      const quizData = await quizAPI.generateQuizStream(username, docIds, mcqCount, includeShort, (chunk: string) => {
+        setStreamText(chunk)
+      })
+
+      if (quizData && quizData.quiz) {
+        const generatedQuestions = quizData.quiz.map((q: any, index: number) => ({
+          id: index.toString(),
+          type: q.options ? 'mcq' : 'short',
+          question: q.question,
+          options: q.options,
+          correctAnswer: q.answer,
+          marks: 5
+        }))
+
+        setQuestions(generatedQuestions)
+        setQuizStarted(true)
+        setTimeLeft(1800)
+      }
+    } catch (err) {
+      console.error(err)
+      alert(err instanceof Error ? err.message : "Failed to generate quiz")
+    } finally {
+      setIsGenerating(false)
+    }
   }
 
   const handleAnswerChange = (questionId: string, answer: string) => {
-    setQuestions(prev => prev.map(q => 
+    setQuestions(prev => prev.map(q =>
       q.id === questionId ? { ...q, userAnswer: answer } : q
     ))
   }
@@ -193,7 +182,10 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
       if (q.userAnswer) {
         if (q.type === 'mcq') {
           mcqTotal++
-          if (q.userAnswer === q.correctAnswer) {
+          const selected = q.userAnswer.trim().toLowerCase()
+          const correct = q.correctAnswer?.trim().toLowerCase() || ''
+
+          if (selected === correct) {
             correctAnswers++
             obtainedMarks += q.marks
             mcqCorrect++
@@ -255,7 +247,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
             <ArrowLeft className="w-4 h-4" />
             <span className="font-medium text-sm">Back to Home</span>
           </motion.button>
-          
+
           <div className="flex items-center space-x-2">
             <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
               <BookOpen className="w-5 h-5 text-white" />
@@ -366,91 +358,87 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
               </AnimatePresence>
             </motion.div>
 
-            {/* Quiz Configuration */}
+            {/* Advanced Configuration */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6"
+              className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 flex flex-col md:flex-row gap-6 items-center mb-6"
             >
-              <h2 className="text-lg font-semibold text-[#272727] mb-4 flex items-center space-x-2">
-                <Target className="w-5 h-5 text-[#4D69B1]" />
-                <span>
-                  {selectedLanguage === 'en' ? 'Quiz Configuration' : 'کوئز کی ترتیب'}
-                </span>
-              </h2>
+              <div className="flex-1 w-full">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  {selectedLanguage === 'en' ? 'Number of MCQs' : 'MCQs کی تعداد'}
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="50"
+                  value={mcqCount}
+                  onChange={(e) => setMcqCount(parseInt(e.target.value) || 5)}
+                  className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D69B1]"
+                />
+              </div>
 
-              <div className="space-y-4">
-                {/* Quiz Type */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    {selectedLanguage === 'en' ? 'Quiz Type' : 'کوئز کی قسم'}
-                  </label>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {[
-                      { value: 'document', label: selectedLanguage === 'en' ? 'From Documents' : 'دستاویزات سے' },
-                      { value: 'topic', label: selectedLanguage === 'en' ? 'Specific Topic' : 'مخصوص موضوع' },
-                      { value: 'general', label: selectedLanguage === 'en' ? 'General' : 'عام' }
-                    ].map((type) => (
-                      <motion.button
-                        key={type.value}
-                        onClick={() => setQuizType(type.value as any)}
-                        className={`p-3 rounded-lg border-2 transition-all ${
-                          quizType === type.value
-                            ? 'border-[#4D69B1] bg-[#4D69B1]/10 text-[#4D69B1]'
-                            : 'border-gray-200 hover:border-gray-300'
-                        }`}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        <span className="text-sm font-medium">{type.label}</span>
-                      </motion.button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Topic Input */}
-                {(quizType === 'topic' || quizType === 'general') && (
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      {selectedLanguage === 'en' ? 'Quiz Topic' : 'کوئز کا موضوع'}
-                    </label>
-                    <input
-                      type="text"
-                      value={quizTopic}
-                      onChange={(e) => setQuizTopic(e.target.value)}
-                      placeholder={selectedLanguage === 'en' 
-                        ? 'Enter topic for quiz (e.g., Artificial Intelligence, Machine Learning)' 
-                        : 'کوئز کے لیے موضوع درج کریں (مثال: مصنوعی ذہانت، مشین لرننگ)'
-                      }
-                      className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D69B1] focus:border-transparent"
-                      dir={selectedLanguage === 'ur' ? 'rtl' : 'ltr'}
-                    />
-                  </div>
-                )}
+              <div className="flex-1 w-full flex items-center md:mt-6">
+                <label className="flex items-center space-x-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeShort}
+                    onChange={(e) => setIncludeShort(e.target.checked)}
+                    className="w-5 h-5 text-[#4D69B1] border-gray-300 rounded focus:ring-[#4D69B1]"
+                  />
+                  <span className="text-sm font-medium text-gray-700">
+                    {selectedLanguage === 'en' ? 'Include Short Questions?' : 'مختصر سوالات شامل کریں؟'}
+                  </span>
+                </label>
               </div>
             </motion.div>
 
+            <p className="text-sm text-gray-600 text-center">
+              {uploadedDocs.length > 0
+                ? (selectedLanguage === 'en'
+                  ? 'Quiz will be generated strictly from the uploaded documents.'
+                  : 'کوئز صرف اپ لوڈ شدہ دستاویزات سے بنایا جائے گا۔')
+                : (selectedLanguage === 'en'
+                  ? 'No local document selected. Quiz will use global corpus (if available).'
+                  : 'کوئی مقامی دستاویز منتخب نہیں۔ کوئز گلوبل کارپس سے بنایا جائے گا (اگر دستیاب ہو)۔')
+              }
+            </p>
+
             {/* Generate Quiz Button */}
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="flex justify-center"
-            >
-              <motion.button
-                onClick={generateQuiz}
-                disabled={quizType === 'topic' && !quizTopic.trim()}
-                className="flex items-center space-x-2 px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
+            {!isGenerating ? (
+              <motion.div
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: 0.2 }}
+                className="flex justify-center"
               >
-                <Play className="w-5 h-5" />
-                <span>
-                  {selectedLanguage === 'en' ? 'Generate Quiz' : 'کوئز بنائیں'}
-                </span>
-              </motion.button>
-            </motion.div>
+                <motion.button
+                  onClick={generateQuiz}
+                  className="flex items-center space-x-2 px-8 py-4 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] text-white rounded-xl font-semibold text-lg hover:from-[#3A5A9A] hover:to-[#2E4A7A] transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                >
+                  <Play className="w-5 h-5" />
+                  <span>
+                    {selectedLanguage === 'en' ? 'Generate Quiz' : 'کوئز بنائیں'}
+                  </span>
+                </motion.button>
+              </motion.div>
+            ) : (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                className="mt-6 p-6 bg-[#272727] rounded-xl text-green-400 font-mono text-sm whitespace-pre-wrap max-h-60 overflow-y-auto shadow-inner"
+              >
+                <div className="flex items-center space-x-2 mb-2 pb-2 border-b border-green-800">
+                  <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
+                  <span className="font-semibold text-green-500 text-base">
+                    AI Agent Streaming Context...
+                  </span>
+                </div>
+                {streamText}
+              </motion.div>
+            )}
           </div>
         )}
 
@@ -469,7 +457,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                   <span className="font-mono text-lg font-bold">{formatTime(timeLeft)}</span>
                 </div>
                 <div className="text-sm text-gray-600">
-                  {selectedLanguage === 'en' 
+                  {selectedLanguage === 'en'
                     ? `Question ${currentQuestion + 1} of ${questions.length}`
                     : `سوال ${currentQuestion + 1} میں سے ${questions.length}`
                   }
@@ -482,7 +470,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                 >
                   {showAnswers ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   <span>
-                    {selectedLanguage === 'en' 
+                    {selectedLanguage === 'en'
                       ? (showAnswers ? 'Hide Answers' : 'Show Answers')
                       : (showAnswers ? 'جوابات چھپائیں' : 'جوابات دکھائیں')
                     }
@@ -498,13 +486,13 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                   {selectedLanguage === 'en' ? 'Question' : 'سوال'} {currentQuestion + 1}
                 </h3>
                 <span className="text-sm text-gray-500">
-                  {selectedLanguage === 'en' 
+                  {selectedLanguage === 'en'
                     ? `${questions[currentQuestion].marks} mark${questions[currentQuestion].marks > 1 ? 's' : ''}`
                     : `${questions[currentQuestion].marks} نمبر`
                   }
                 </span>
               </div>
-              
+
               <p className="text-gray-900 mb-4" dir={selectedLanguage === 'ur' ? 'rtl' : 'ltr'}>
                 {questions[currentQuestion].question}
               </p>
@@ -530,8 +518,8 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                 <textarea
                   value={questions[currentQuestion].userAnswer || ''}
                   onChange={(e) => handleAnswerChange(questions[currentQuestion].id, e.target.value)}
-                  placeholder={selectedLanguage === 'en' 
-                    ? 'Write your answer here...' 
+                  placeholder={selectedLanguage === 'en'
+                    ? 'Write your answer here...'
                     : 'یہاں اپنا جواب لکھیں...'
                   }
                   className="w-full h-32 px-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4D69B1] focus:border-transparent resize-none"
@@ -575,13 +563,12 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                 {questions.map((_, index) => (
                   <div
                     key={index}
-                    className={`w-3 h-3 rounded-full ${
-                      index === currentQuestion 
-                        ? 'bg-[#4D69B1]' 
-                        : questions[index].userAnswer 
-                          ? 'bg-green-500' 
-                          : 'bg-gray-300'
-                    }`}
+                    className={`w-3 h-3 rounded-full ${index === currentQuestion
+                      ? 'bg-[#4D69B1]'
+                      : questions[index].userAnswer
+                        ? 'bg-green-500'
+                        : 'bg-gray-300'
+                      }`}
                   />
                 ))}
               </div>
@@ -627,7 +614,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                 {result.percentage.toFixed(1)}%
               </div>
               <p className="text-gray-600">
-                {selectedLanguage === 'en' 
+                {selectedLanguage === 'en'
                   ? `${result.obtainedMarks} out of ${result.totalMarks} marks`
                   : `${result.obtainedMarks} میں سے ${result.totalMarks} نمبر`
                 }
@@ -644,7 +631,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                   </span>
                 </h3>
                 <p className="text-blue-700">
-                  {selectedLanguage === 'en' 
+                  {selectedLanguage === 'en'
                     ? `${result.breakdown.mcq.correct}/${result.breakdown.mcq.total} correct (${result.breakdown.mcq.marks} marks)`
                     : `${result.breakdown.mcq.correct}/${result.breakdown.mcq.total} درست (${result.breakdown.mcq.marks} نمبر)`
                   }
@@ -659,7 +646,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
                   </span>
                 </h3>
                 <p className="text-green-700">
-                  {selectedLanguage === 'en' 
+                  {selectedLanguage === 'en'
                     ? `${result.breakdown.short.correct}/${result.breakdown.short.total} correct (${result.breakdown.short.marks} marks)`
                     : `${result.breakdown.short.correct}/${result.breakdown.short.total} درست (${result.breakdown.short.marks} نمبر)`
                   }

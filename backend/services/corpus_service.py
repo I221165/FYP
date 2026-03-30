@@ -20,21 +20,35 @@ from schemas.retrieval import QueryScopePlan
 # Query Scope Planning
 # ──────────────────────────────────────────────
 
-def plan_query_scope(username: str, active_doc_id: str = None) -> QueryScopePlan:
+from typing import Union, List
+
+def plan_query_scope(username: str, active_doc_id: Union[str, List[str]] = None) -> QueryScopePlan:
     """
     Determine whether to search private user docs, global corpus, or both.
     Deterministic planning based on inputs.
     """
-    if active_doc_id:
-        return QueryScopePlan(
-            mode="private",
-            use_private=True,
-            use_global=False,
-            active_doc_id=active_doc_id,
-            fallback_allowed=False,
-            reason="Active document explicitly specified."
-        )
+    if active_doc_id is not None:
+        doc_list = active_doc_id if isinstance(active_doc_id, list) else [active_doc_id]
+        if doc_list:
+            return QueryScopePlan(
+                mode="private_and_global",
+                use_private=True,
+                use_global=True,
+                selected_doc_ids=doc_list,
+                fallback_allowed=True,
+                reason="Searching explicitly attached session documents and falling back to global corpus."
+            )
+        else:
+            return QueryScopePlan(
+                mode="global_only",
+                use_private=False,
+                use_global=True,
+                selected_doc_ids=[],
+                fallback_allowed=False,
+                reason="Explicitly empty document list provided. Searching only global corpus to enforce isolation."
+            )
     
+    # Legacy generic chat where session state is entirely absent.
     return QueryScopePlan(
         mode="hybrid",
         use_private=True,

@@ -115,7 +115,7 @@ def call_groq_llm(prompt: str, question: str) -> str:
 RELEVANCE_CUTOFF = 0.95  # cosine distance above which we consider the result irrelevant
 
 
-def generate_answer(username: str, question: str, session_id: str = None) -> dict:
+def generate_answer(username: str, question: str, session_id: str = None, attached_docs: list = None) -> dict:
     """
     Full RAG pipeline: retrieve → prompt → generate.
 
@@ -148,7 +148,7 @@ def generate_answer(username: str, question: str, session_id: str = None) -> dic
     augmented_question = augment_question_with_context(question, session_context)
 
     # 4. Semantic retrieval
-    retrieval = query_chunks(username, augmented_question)
+    retrieval = query_chunks(username, augmented_question, active_doc_id=attached_docs)
 
     # 5. Relevance gate
     if not retrieval.final_chunks:
@@ -194,6 +194,19 @@ def generate_answer(username: str, question: str, session_id: str = None) -> dic
     if user_stats:
         update_user_stats(username, query_count=user_stats.get("total_queries", 0) + 1)
 
+    # Build transparent provenance payload for frontend auditing.
+    source_documents_used = []
+    seen_sources = set()
+    for c in retrieval.final_chunks:
+        source_key = (c.source_scope, c.source_name)
+        if source_key in seen_sources:
+            continue
+        seen_sources.add(source_key)
+        source_documents_used.append({
+            "name": c.source_name,
+            "scope": c.source_scope,
+        })
+
     grounded_answer = GroundedAnswer(
         answer_text=answer,
         source_origin=retrieval.retrieval_source_summary,
@@ -210,4 +223,5 @@ def generate_answer(username: str, question: str, session_id: str = None) -> dic
         "answer": answer,
         "metadata": best_chunk.metadata,
         "relevance_score": best_chunk.rerank_score if best_chunk.rerank_score is not None else best_chunk.vector_score,
+        "source_documents_used": source_documents_used,
     }

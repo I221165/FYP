@@ -183,7 +183,6 @@ export const chatAPI = {
 
   // ==================== CHAT SESSION APIs ====================
 
-  // Create new chat session
   createChatSession: async (sessionName: string) => {
     const response = await apiClient.post('/chat/chat-sessions', {
       session_name: sessionName,
@@ -194,7 +193,7 @@ export const chatAPI = {
   // Get all chat sessions
   getChatSessions: async () => {
     const response = await apiClient.get('/chat/chat-sessions')
-    return response.data
+    return response.data.sessions || []
   },
 
   // Get specific chat session
@@ -217,6 +216,20 @@ export const chatAPI = {
     return response.data
   },
 
+  // Attach docs to session
+  attachDocsToSession: async (sessionId: string, docs: string[]) => {
+    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/attach-docs`, {
+      docs,
+    })
+    return response.data
+  },
+
+  // Detach doc from session
+  detachDocFromSession: async (sessionId: string, filename: string) => {
+    const response = await apiClient.delete(`/chat/chat-sessions/${sessionId}/docs/${encodeURIComponent(filename)}`)
+    return response.data
+  },
+
   // Send message to specific session
   sendMessageToSession: async (sessionId: string, message: string, includeAudio: boolean = false) => {
     const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, {
@@ -232,6 +245,89 @@ export const chatAPI = {
     const response = await apiClient.get(`/chat/chat-sessions/${sessionId}/messages`, { params })
     return response.data
   },
+}
+
+// ==================== QUIZ APIs ====================
+
+export const quizAPI = {
+  // Generate Quiz using SSE Stream
+  generateQuizStream: async (
+    username: string,
+    docIds: string[],
+    mcqCount: number,
+    includeShort: boolean,
+    onChunk?: (text: string) => void
+  ): Promise<any> => {
+    const token = localStorage.getItem('token')
+
+    // We use native fetch for SSE streaming
+    const response = await fetch(`${API_BASE_URL}/quiz/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({
+        username,
+        doc_ids: docIds,
+        mcq_count: mcqCount,
+        include_short: includeShort
+      })
+    })
+
+    if (!response.body) throw new Error('No response body')
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let fullText = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+
+      const chunk = decoder.decode(value, { stream: true })
+      const lines = chunk.split('\n')
+
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const dataStr = line.slice(6)
+          if (dataStr === '[DONE]') {
+            break
+          }
+          let parsed: any = null
+          try {
+            parsed = JSON.parse(dataStr)
+          } catch (e) {
+            // Ignore parse errors on incomplete chunks
+          }
+          if (parsed) {
+            if (parsed.error) {
+              throw new Error(parsed.error)
+            }
+            if (parsed.content) {
+              fullText += parsed.content
+              if (onChunk) onChunk(fullText)
+            }
+          }
+        }
+      }
+    }
+
+    // Try to parse the final accumulated text as JSON
+    try {
+      // Find the first { and last }
+      const startIdx = fullText.indexOf('{')
+      const endIdx = fullText.lastIndexOf('}')
+      if (startIdx !== -1 && endIdx !== -1) {
+        const jsonStr = fullText.substring(startIdx, endIdx + 1)
+        return JSON.parse(jsonStr)
+      }
+      throw new Error("Invalid output format")
+    } catch (error) {
+      console.error("Failed to parse quiz JSON", fullText)
+      throw new Error("The AI generated an invalid format. Please try again.")
+    }
+  }
 }
 
 export default apiClient

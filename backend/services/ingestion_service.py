@@ -26,7 +26,7 @@ from services.embedding_service import EmbeddingService
 # Filename helpers
 # ──────────────────────────────────────────────
 
-def _secure_filename(filename: str) -> str:
+def sanitize_filename(filename: str) -> str:
     """Strip path components and replace unsafe characters."""
     filename = os.path.basename(filename)
     filename = re.sub(r'[^\w\s\-.]', '_', filename)
@@ -121,7 +121,7 @@ def process_pdf_upload(file, username: str) -> dict:
 
     # Save file to user's PDF directory
     user_dirs = db_manager.get_user_directory(username)
-    filename  = _secure_filename(file.filename)
+    filename  = sanitize_filename(file.filename)
     filepath  = os.path.join(user_dirs['pdfs'], filename)
 
     if hasattr(file, 'save'):
