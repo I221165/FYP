@@ -17,7 +17,6 @@ interface MainPageProps {
 const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, onTrackProgress, onGetStarted, onStartJourney, onLearnMore, onProfile, onSettings, onLogout }) => {
   const [currentTextIndex, setCurrentTextIndex] = useState(0)
   const [isVisible, setIsVisible] = useState(true)
-  const [scrolledText, setScrolledText] = useState('')
   const [showProfileDropdown, setShowProfileDropdown] = useState(false)
 
   // Close dropdown when clicking outside
@@ -55,28 +54,6 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
     }, 4000)
     
     return () => clearInterval(interval)
-  }, [])
-
-  useEffect(() => {
-    const handleScroll = () => {
-      const scrollPosition = window.scrollY
-      const windowHeight = window.innerHeight
-      const documentHeight = document.documentElement.scrollHeight
-      
-      // Generate dynamic text based on scroll position
-      if (scrollPosition < windowHeight * 0.5) {
-        setScrolledText("Welcome to EasyLearnAI")
-      } else if (scrollPosition < windowHeight * 1.5) {
-        setScrolledText("Transform Your Learning Journey")
-      } else if (scrollPosition < windowHeight * 2.5) {
-        setScrolledText("AI-Powered Education Solutions")
-      } else {
-        setScrolledText("Join Thousands of Learners")
-      }
-    }
-
-    window.addEventListener('scroll', handleScroll)
-    return () => window.removeEventListener('scroll', handleScroll)
   }, [])
 
   const features = [
@@ -263,20 +240,14 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
       <section className="pt-20 pb-16 bg-gradient-to-br from-[#FBFCFF] via-white to-[#FBFCFF]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center">
-            <motion.div
-              key={currentTextIndex}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : -20 }}
-              transition={{ duration: 0.5 }}
-              className="mb-8"
-            >
+            <div className="mb-8">
               <h1 className="text-5xl md:text-7xl font-bold text-[#272727] mb-4 leading-tight">
-                {animatedTexts[currentTextIndex].main}
+                Welcome to EasyLearnAI
               </h1>
               <p className="text-xl md:text-2xl text-gray-600 mb-8 max-w-3xl mx-auto">
-                {animatedTexts[currentTextIndex].sub}
+                Your AI Learning Companion
               </p>
-            </motion.div>
+            </div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center items-center mb-12">
               <motion.button 
@@ -313,22 +284,26 @@ const MainPage: React.FC<MainPageProps> = ({ onStartChatting, onStartComposing, 
         </div>
       </section>
 
-      {/* Dynamic Scroll Text */}
+      {/* Rotating taglines — scrolls with the page (not sticky) */}
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="sticky top-20 z-40 bg-white/90 backdrop-blur-md border-b border-gray-100 py-4"
+        className="bg-gradient-to-br from-[#FBFCFF] via-white to-[#FBFCFF] border-b border-gray-100 py-8"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <motion.h2
-            key={scrolledText}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
+          <motion.div
+            key={currentTextIndex}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: isVisible ? 1 : 0, y: isVisible ? 0 : -12 }}
             transition={{ duration: 0.5 }}
-            className="text-2xl md:text-3xl font-bold text-[#272727]"
           >
-            {scrolledText}
-          </motion.h2>
+            <h2 className="text-2xl md:text-3xl font-bold text-[#272727]">
+              {animatedTexts[currentTextIndex].main}
+            </h2>
+            <p className="text-base md:text-lg text-gray-600 mt-1 max-w-2xl mx-auto">
+              {animatedTexts[currentTextIndex].sub}
+            </p>
+          </motion.div>
         </div>
       </motion.div>
 

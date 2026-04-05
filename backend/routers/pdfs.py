@@ -19,12 +19,12 @@ async def upload_options():
 
 
 @router.post('/upload')
-def upload_file(
+async def upload_file(
     file: UploadFile = File(...),
     username: str = Form(...),
     current_user: str = Depends(get_current_user),
 ):
-    """Upload and index a PDF file for the authenticated user."""
+    """Upload a PDF file. Embedding runs in the background; poll /status for progress."""
     uname = (username or '').strip()
     if not uname:
         raise HTTPException(status_code=400, detail='Username cannot be empty')
@@ -32,13 +32,30 @@ def upload_file(
         raise HTTPException(status_code=403, detail='Unauthorized access')
 
     try:
-        return ingestion_service.process_pdf_upload(file, uname)
+        return await ingestion_service.process_pdf_upload(file, uname)
     except HTTPException:
         raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f'Failed to process PDF: {str(exc)}')
+
+
+# ──────────────────────────────── ingestion status ─────────────────────────────
+
+@router.get('/status/{username}/{filename}')
+def get_ingestion_status(
+    username: str,
+    filename: str,
+    current_user: str = Depends(get_current_user),
+):
+    """Poll background PDF ingestion status. Returns status and progress."""
+    if current_user != username:
+        raise HTTPException(status_code=403, detail='Unauthorized access')
+    status = ingestion_service.get_file_status(username, filename)
+    if status is None:
+        return {'status': 'unknown', 'detail': 'No background processing found for this file'}
+    return status
 
 
 # ──────────────────────────────── listing ────────────────────────────────────
@@ -147,3 +164,16 @@ async def delete_user_data(request: Request, current_user: str = Depends(get_cur
 
     corpus_service.delete_user_data(username)
     return {'message': 'All user data deleted successfully'}
+
+
+# ──────────────────────────────── global corpus admin ─────────────────────────
+
+@router.post('/sync-global')
+async def sync_global(current_user: str = Depends(get_current_user)):
+    """Manually trigger a global corpus re-sync (indexes new/changed PDFs only)."""
+    try:
+        from services.global_corpus_service import sync_global_corpus
+        result = sync_global_corpus()
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'Global sync failed: {str(exc)}')

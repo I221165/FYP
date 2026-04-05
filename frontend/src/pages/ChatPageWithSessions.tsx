@@ -21,10 +21,22 @@ import {
   Edit3,
   Trash2,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Download
 } from 'lucide-react'
 import TutorialOverlay from '../components/TutorialOverlay'
+import CitationBlock from '../components/CitationBlock'
+import ChatMessageMarkdown from '../components/ChatMessageMarkdown'
 import { pdfAPI, chatAPI } from '../services/api'
+import { downloadBlob } from '../utils/downloadBlob'
+import { documentsFromSessionAttachments } from '../utils/chatSessionDocuments'
+
+interface Citation {
+  source: string
+  scope: string
+  page: number | null
+  quote: string
+}
 
 interface Message {
   id: string
@@ -33,15 +45,17 @@ interface Message {
   timestamp: Date
   language: 'en' | 'ur'
   hasVoice?: boolean
-  audioUrl?: string  // TTS audio URL
+  audioUrl?: string
+  citations?: Citation[]
 }
 
 interface Document {
   id: string
   name: string
+  backendName?: string
   size: number
   type: string
-  isIndexed?: boolean  // Whether PDF is indexed and queryable
+  isIndexed?: boolean
   uploadTime?: string
 }
 
@@ -68,6 +82,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
   const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [isExportingPdf, setIsExportingPdf] = useState(false)
   const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ur'>('en')
   const [showTutorial, setShowTutorial] = useState(true)
   const [error, setError] = useState('')
@@ -85,51 +100,77 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     const storedUsername = localStorage.getItem('username')
     if (storedUsername) {
       setUsername(storedUsername)
-      fetchUploadedFiles(storedUsername)
-      fetchChatSessions(storedUsername)
+      fetchChatSessions(storedUsername, true)
     }
   }, [])
 
-  // Fetch chat sessions
-  const fetchChatSessions = async (user: string) => {
+  const detectLanguage = (text: string): 'en' | 'ur' => {
+    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
+    return urduRegex.test(text) ? 'ur' : 'en'
+  }
+
+  /** Load messages + session-attached documents (with real file sizes from list-pdfs). */
+  const loadFullSession = async (sessionId: string, userOverride?: string) => {
+    const user = userOverride || username || localStorage.getItem('username') || ''
+    try {
+      const [msgRes, sessionData, listRes] = await Promise.all([
+        chatAPI.getSessionMessages(sessionId),
+        chatAPI.getChatSession(sessionId),
+        user ? pdfAPI.listPDFs(user) : Promise.resolve({ files: [] as any[] }),
+      ])
+
+      const rawMessages = msgRes.messages || []
+      const formattedMessages: Message[] = rawMessages
+        .map((msg: any, index: number) => [
+          {
+            id: `${sessionId}_${index}`,
+            text: msg.question,
+            isUser: true,
+            timestamp: new Date(msg.timestamp),
+            language: detectLanguage(msg.question),
+          },
+          {
+            id: `${sessionId}_${index}_answer`,
+            text: msg.answer,
+            isUser: false,
+            timestamp: new Date(msg.timestamp),
+            language: detectLanguage(msg.answer),
+            citations: msg.citations || [],
+          },
+        ])
+        .flat() as Message[]
+
+      formattedMessages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
+      setMessages(formattedMessages)
+
+      const attached = sessionData.attached_docs
+      setUploadedDocs(documentsFromSessionAttachments(sessionId, attached, listRes.files || []))
+    } catch (err) {
+      console.error('Failed to load session:', err)
+    }
+  }
+
+  // Fetch chat sessions (API returns an array of sessions).
+  // initFirst: only true on first load — selects first session and loads it (does not run on refresh after send).
+  const fetchChatSessions = async (user: string, initFirst = false) => {
     try {
       const response = await chatAPI.getChatSessions()
-      setChatSessions(response.sessions || [])
-      
-      // Set first session as active if no active session
-      if (response.sessions && response.sessions.length > 0 && !activeSessionId) {
-        setActiveSessionId(response.sessions[0].session_id)
-        loadSessionMessages(response.sessions[0].session_id)
+      const sessionsList = Array.isArray(response) ? response : (response as any)?.sessions || []
+      setChatSessions(sessionsList)
+
+      if (initFirst && sessionsList.length > 0) {
+        const firstId = sessionsList[0].session_id
+        setActiveSessionId(firstId)
+        loadFullSession(firstId, user)
       }
     } catch (err) {
       console.error('Failed to fetch chat sessions:', err)
     }
   }
 
-  // Load messages for a specific session
   const loadSessionMessages = async (sessionId: string) => {
-    try {
-      const response = await chatAPI.getSessionMessages(sessionId)
-      const formattedMessages: Message[] = response.messages.map((msg: any, index: number) => ({
-        id: `${sessionId}_${index}`,
-        text: msg.question,
-        isUser: true,
-        timestamp: new Date(msg.timestamp),
-        language: detectLanguage(msg.question)
-      })).concat(response.messages.map((msg: any, index: number) => ({
-        id: `${sessionId}_${index}_answer`,
-        text: msg.answer,
-        isUser: false,
-        timestamp: new Date(msg.timestamp),
-        language: detectLanguage(msg.answer)
-      })))
-      
-      // Sort by timestamp
-      formattedMessages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime())
-      setMessages(formattedMessages)
-    } catch (err) {
-      console.error('Failed to load session messages:', err)
-    }
+    const user = username || localStorage.getItem('username') || ''
+    await loadFullSession(sessionId, user)
   }
 
   // Create new chat session
@@ -141,6 +182,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
       setChatSessions(prev => [response, ...prev])
       setActiveSessionId(response.session_id)
       setMessages([])
+      setUploadedDocs([])
       setNewSessionName('')
       setIsCreatingSession(false)
     } catch (err: any) {
@@ -158,11 +200,13 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
       if (activeSessionId === sessionId) {
         const remainingSessions = chatSessions.filter(s => s.session_id !== sessionId)
         if (remainingSessions.length > 0) {
-          setActiveSessionId(remainingSessions[0].session_id)
-          loadSessionMessages(remainingSessions[0].session_id)
+          const nextId = remainingSessions[0].session_id
+          setActiveSessionId(nextId)
+          loadSessionMessages(nextId)
         } else {
           setActiveSessionId(null)
           setMessages([])
+          setUploadedDocs([])
         }
       }
     } catch (err: any) {
@@ -176,20 +220,12 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     loadSessionMessages(sessionId)
   }
 
-  // Fetch uploaded PDF files
-  const fetchUploadedFiles = async (user: string) => {
-    try {
-      const response = await pdfAPI.listPDFs(user)
-      const files = response.files.map((file: any, index: number) => ({
-        id: `${file.filename}_${index}`,
-        name: file.filename,
-        size: 0,
-        type: 'application/pdf'
-      }))
-      setUploadedDocs(files)
-    } catch (err) {
-      console.error('Failed to fetch uploaded files:', err)
-    }
+  /** Refresh only the active session's attachment strip (sizes from disk). */
+  const refreshActiveSessionDocuments = async () => {
+    if (!activeSessionId) return
+    const user = username || localStorage.getItem('username') || ''
+    if (!user) return
+    await loadFullSession(activeSessionId, user)
   }
   
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -218,11 +254,6 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     }
   }, [activeSessionId, selectedLanguage])
 
-  const detectLanguage = (text: string): 'en' | 'ur' => {
-    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
-    return urduRegex.test(text) ? 'ur' : 'en'
-  }
-
   const handleTutorialComplete = () => {
     setShowTutorial(false)
     localStorage.setItem('tutorialCompleted', 'true')
@@ -243,18 +274,17 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     try {
       for (let i = 0; i < files.length; i++) {
         const file = files[i]
-        await pdfAPI.uploadPDF(file, username)
-        
-        const newDoc: Document = {
-          id: Date.now().toString() + i,
-          name: file.name,
-          size: file.size,
-          type: file.type
+        const uploadResult = await pdfAPI.uploadPDF(file, username)
+        const canonicalName = uploadResult?.metadata?.filename || file.name
+
+        if (activeSessionId) {
+          await chatAPI.attachDocsToSession(activeSessionId, [canonicalName])
         }
-        setUploadedDocs(prev => [...prev, newDoc])
       }
-      
-      await fetchUploadedFiles(username)
+
+      if (activeSessionId) {
+        await refreshActiveSessionDocuments()
+      }
     } catch (err: any) {
       setError(err.response?.data?.detail || 'Failed to upload file')
     } finally {
@@ -274,14 +304,19 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     }
     
     try {
-      // Delete from backend (removes from filesystem, ChromaDB, and database)
-      await pdfAPI.deleteFile(username, doc.name)
-      
-      // Remove from frontend state
+      if (activeSessionId) {
+        try {
+          await chatAPI.detachDocFromSession(activeSessionId, doc.backendName || doc.name)
+        } catch {
+          /* ignore detach errors */
+        }
+      }
+      await pdfAPI.deleteFile(username, doc.backendName || doc.name)
+
       setUploadedDocs(prev => prev.filter(d => d.id !== docId))
-      
-      // Refresh the file list to ensure consistency
-      await fetchUploadedFiles(username)
+      if (activeSessionId) {
+        await refreshActiveSessionDocuments()
+      }
       
       console.log(`✅ Successfully deleted: ${doc.name}`)
     } catch (err: any) {
@@ -401,6 +436,20 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
     }
   }
 
+  const handleExportSessionPdf = async () => {
+    if (!activeSessionId) return
+    setIsExportingPdf(true)
+    setError('')
+    try {
+      const blob = await chatAPI.exportSessionPdf(activeSessionId)
+      downloadBlob(blob, `chat-session-${activeSessionId.slice(-8)}.pdf`)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to export PDF')
+    } finally {
+      setIsExportingPdf(false)
+    }
+  }
+
   const sendMessage = async () => {
     if (!inputText.trim() || !username || !activeSessionId) return
 
@@ -427,7 +476,8 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
         text: response.answer || 'No response from AI',
         isUser: false,
         timestamp: new Date(),
-        language: detectLanguage(response.answer || '')
+        language: detectLanguage(response.answer || ''),
+        citations: response.citations || [],
       }
       
       setMessages(prev => [...prev, botResponse])
@@ -616,6 +666,26 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
             </div>
 
             <div className="flex items-center gap-4">
+              {activeSessionId && (
+                <motion.button
+                  type="button"
+                  onClick={handleExportSessionPdf}
+                  disabled={isExportingPdf}
+                  className="flex items-center space-x-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200 disabled:opacity-50"
+                  whileHover={{ scale: isExportingPdf ? 1 : 1.02 }}
+                  whileTap={{ scale: isExportingPdf ? 1 : 0.98 }}
+                  title={selectedLanguage === 'en' ? 'Download session as PDF' : 'سیشن پی ڈی ایف'}
+                >
+                  {isExportingPdf ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Download className="w-4 h-4" />
+                  )}
+                  <span className="text-sm font-medium">
+                    {selectedLanguage === 'en' ? 'PDF' : 'پی ڈی ایف'}
+                  </span>
+                </motion.button>
+              )}
               <motion.button
                 onClick={() => setSelectedLanguage(prev => prev === 'en' ? 'ur' : 'en')}
                 className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1]/10 hover:bg-[#4D69B1]/20 rounded-lg transition-colors border border-[#4D69B1]/20"
@@ -760,9 +830,15 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
                           ? 'bg-[#4D69B1] text-white'
                           : 'bg-gray-100 text-gray-900'
                       }`}>
-                        <p className="text-sm leading-relaxed" dir={message.language === 'ur' ? 'rtl' : 'ltr'}>
-                          {message.text}
-                        </p>
+                        <ChatMessageMarkdown
+                          content={message.text}
+                          variant={message.isUser ? 'user' : 'assistant'}
+                          dir={message.language === 'ur' ? 'rtl' : 'ltr'}
+                        />
+
+                        {!message.isUser && message.citations && message.citations.length > 0 && (
+                          <CitationBlock citations={message.citations} />
+                        )}
                         
                         <div className="flex items-center space-x-2 mt-2">
                           <span className="text-xs opacity-70">

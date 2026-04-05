@@ -28,9 +28,9 @@ try:
     users_collection = db['FYP']
     # Test the connection
     mongo_client.admin.command('ping')
-    print("✅ MongoDB connected successfully!")
+    print("[OK] MongoDB connected successfully!")
 except Exception as e:
-    print(f"❌ MongoDB connection failed: {e}")
+    print(f"[ERROR] MongoDB connection failed: {e}")
     mongo_client = None
     db = None
     users_collection = None

@@ -21,13 +21,13 @@ class DatabaseManager:
             self.chat_sessions_collection = self.db['chat_sessions']
             # Test connection
             self.mongo_client.admin.command('ping')
-            print("✅ MongoDB DatabaseManager connected successfully!")
+            print("[OK] MongoDB DatabaseManager connected successfully!")
             self.use_mongodb = True
             # Initialize empty collections for compatibility
             self.user_collections = {}
             self.conversation_history = {}
         except Exception as e:
-            print(f"❌ MongoDB connection failed: {e}")
+            print(f"[ERROR] MongoDB connection failed: {e}")
             self.mongo_client = None
             self.use_mongodb = False
             # Fallback to JSON files
@@ -441,17 +441,24 @@ class DatabaseManager:
                 return []
             return self.user_collections[username].get('files', [])
     
-    def add_file_to_collection(self, username, filename, metadata, chunks, embeddings=None):
+    def add_file_to_collection(self, username, filename, metadata, chunks, embeddings=None, chunk_pages=None):
         """Add file to user's collection"""
         coll = self.get_user_collection(username)
         # Idempotent indexing: remove previous chunks for the same filename.
         self.delete_chunks_by_filename(coll, filename)
         ids = [f"{filename}_chunk_{i}" for i in range(len(chunks))]
-        
+
+        per_chunk_metas = []
+        for i in range(len(chunks)):
+            m = {**metadata, 'chunk_index': i}
+            if chunk_pages and i < len(chunk_pages) and chunk_pages[i] is not None:
+                m['start_page'] = chunk_pages[i]
+            per_chunk_metas.append(m)
+
         add_kwargs = {
             "documents": chunks,
             "ids": ids,
-            "metadatas": [{**metadata, 'chunk_index': i} for i in range(len(chunks))]
+            "metadatas": per_chunk_metas,
         }
         if embeddings is not None:
             add_kwargs["embeddings"] = embeddings
@@ -663,14 +670,15 @@ class DatabaseManager:
                 return False
         return False
     
-    def add_message_to_session(self, session_id, question, answer):
+    def add_message_to_session(self, session_id, question, answer, citations=None):
         """Add a message to a chat session"""
         if self.use_mongodb:
             try:
                 message = {
                     'question': question,
                     'answer': answer,
-                    'timestamp': datetime.now()
+                    'timestamp': datetime.now(),
+                    'citations': citations or [],
                 }
                 
                 # Add message to session

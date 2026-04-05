@@ -17,15 +17,27 @@ import {
   PlusCircle,
   MessageSquare,
   User,
-  Edit3
+  Edit3,
+  Download
 } from 'lucide-react'
 import TutorialOverlay from '../components/TutorialOverlay'
+import CitationBlock from '../components/CitationBlock'
+import ChatMessageMarkdown from '../components/ChatMessageMarkdown'
 import { pdfAPI, chatAPI } from '../services/api'
+import { downloadBlob } from '../utils/downloadBlob'
+import { documentsFromSessionAttachments } from '../utils/chatSessionDocuments'
 
 interface ChatSession {
   session_id: string
   session_name: string
   updated_at: string
+}
+
+interface Citation {
+  source: string
+  scope: string
+  page: number | null
+  quote: string
 }
 
 interface Message {
@@ -35,7 +47,8 @@ interface Message {
   timestamp: Date
   language: 'en' | 'ur'
   hasVoice?: boolean
-  audioUrl?: string  // TTS audio URL
+  audioUrl?: string
+  citations?: Citation[]
 }
 
 interface Document {
@@ -63,6 +76,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
   const [uploadedDocs, setUploadedDocs] = useState<Document[]>([])
   const [isUploading, setIsUploading] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [isExportingPdf, setIsExportingPdf] = useState(false)
   const [selectedLanguage, setSelectedLanguage] = useState<'en' | 'ur'>('en')
   const [showTutorial, setShowTutorial] = useState(true) // Force tutorial to show for testing
   const [error, setError] = useState('')
@@ -119,10 +133,31 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     }
   }
 
+  const detectLanguage = (text: string): 'en' | 'ur' => {
+    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
+    return urduRegex.test(text) ? 'ur' : 'en'
+  }
+
+  const refreshSessionDocuments = async (sessionId: string) => {
+    const user = localStorage.getItem('username') || username
+    if (!user) return
+    const [sessionData, listRes] = await Promise.all([
+      chatAPI.getChatSession(sessionId),
+      pdfAPI.listPDFs(user),
+    ])
+    setUploadedDocs(
+      documentsFromSessionAttachments(sessionId, sessionData.attached_docs, listRes.files || []),
+    )
+  }
+
   const loadSession = async (sessionId: string) => {
     try {
       setCurrentSessionId(sessionId)
-      const sessionData = await chatAPI.getChatSession(sessionId)
+      const user = localStorage.getItem('username') || username
+      const [sessionData, listRes] = await Promise.all([
+        chatAPI.getChatSession(sessionId),
+        user ? pdfAPI.listPDFs(user) : Promise.resolve({ files: [] as any[] }),
+      ])
 
       const sessionMessages = sessionData.messages || []
       const formattedMsgs: Message[] = []
@@ -140,24 +175,16 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
           text: m.answer,
           isUser: false,
           timestamp: new Date(m.timestamp),
-          language: detectLanguage(m.answer)
+          language: detectLanguage(m.answer),
+          citations: m.citations || [],
         })
       })
 
       setMessages(formattedMsgs)
 
-      if (sessionData.attached_docs) {
-        setUploadedDocs(sessionData.attached_docs.map((name: string, i: number) => ({
-          id: `att_${sessionId}_${i}`,
-          name,
-          backendName: name,
-          size: 0,
-          type: 'application/pdf',
-          isIndexed: true
-        })))
-      } else {
-        setUploadedDocs([])
-      }
+      setUploadedDocs(
+        documentsFromSessionAttachments(sessionId, sessionData.attached_docs, listRes.files || []),
+      )
 
       if (window.innerWidth < 768) {
         setIsSidebarOpen(false)
@@ -192,12 +219,6 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     language: selectedLanguage
   }
 
-  const detectLanguage = (text: string): 'en' | 'ur' => {
-    // Simple language detection based on Urdu characters
-    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
-    return urduRegex.test(text) ? 'ur' : 'en'
-  }
-
   const handleTutorialComplete = () => {
     setShowTutorial(false)
     // Store tutorial completion in localStorage
@@ -220,40 +241,26 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
       for (let i = 0; i < files.length; i++) {
         const file = files[i]
 
-        // Upload to backend
         const uploadResult = await pdfAPI.uploadPDF(file, username)
         const canonicalName = uploadResult?.metadata?.filename || file.name
 
-        // Add to local state
-        const newDoc: Document = {
-          id: Date.now().toString() + i,
-          name: canonicalName,
-          backendName: canonicalName,
-          size: file.size,
-          type: file.type
-        }
-        setUploadedDocs(prev => [...prev, newDoc])
-
-        // Attach strictly to active session
         if (currentSessionId) {
-          const attachRes = await chatAPI.attachDocsToSession(currentSessionId, [canonicalName])
-          const attachedList: string[] = attachRes?.attached_docs || [canonicalName]
-          setUploadedDocs(prev => {
-            const attachedSet = new Set(attachedList)
-            return prev.filter(d => attachedSet.has(d.backendName || d.name))
-          })
+          await chatAPI.attachDocsToSession(currentSessionId, [canonicalName])
 
-          // Auto-rename if it's still default
           setSessions(prev => {
-            const currentSession = prev.find(s => s.session_id === currentSessionId);
+            const currentSession = prev.find(s => s.session_id === currentSessionId)
             if (currentSession && currentSession.session_name.startsWith('Chat ')) {
-              const newName = canonicalName.replace(/\.[^/.]+$/, "").slice(0, 30);
-              chatAPI.updateChatSession(currentSessionId, newName).catch(console.error);
-              return prev.map(s => s.session_id === currentSessionId ? { ...s, session_name: newName } : s);
+              const newName = canonicalName.replace(/\.[^/.]+$/, '').slice(0, 30)
+              chatAPI.updateChatSession(currentSessionId, newName).catch(console.error)
+              return prev.map(s => (s.session_id === currentSessionId ? { ...s, session_name: newName } : s))
             }
-            return prev;
-          });
+            return prev
+          })
         }
+      }
+
+      if (currentSessionId) {
+        await refreshSessionDocuments(currentSessionId)
       }
 
     } catch (err: any) {
@@ -275,8 +282,17 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
         return
       }
       try {
+        try {
+          await chatAPI.detachDocFromSession(currentSessionId, doc.backendName || doc.name)
+        } catch {
+          /* ignore */
+        }
         await pdfAPI.deleteFile(username, doc.backendName || doc.name)
-        setUploadedDocs(prev => prev.filter(d => d.id !== docId))
+        if (currentSessionId) {
+          await refreshSessionDocuments(currentSessionId)
+        } else {
+          setUploadedDocs(prev => prev.filter(d => d.id !== docId))
+        }
         console.log(`✅ successfully deleted everywhere: ${doc.name}`)
       } catch (err: any) {
         setError(err.response?.data?.detail || 'Failed to delete file')
@@ -410,6 +426,20 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
     }
   }
 
+  const handleExportSessionPdf = async () => {
+    if (!currentSessionId) return
+    setIsExportingPdf(true)
+    setError('')
+    try {
+      const blob = await chatAPI.exportSessionPdf(currentSessionId)
+      downloadBlob(blob, `chat-session-${currentSessionId.slice(-8)}.pdf`)
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to export PDF')
+    } finally {
+      setIsExportingPdf(false)
+    }
+  }
+
   const sendMessage = async () => {
     if (!inputText.trim() || !username) return
 
@@ -456,9 +486,10 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
         text: response.answer || 'No response from AI',
         isUser: false,
         timestamp: new Date(),
-        language: detectLanguage(response.answer || ''),  // Detect language from response
-        hasVoice: !!response.audio,  // Mark if audio is available
-        audioUrl: response.audio?.audio_url  // Store audio URL
+        language: detectLanguage(response.answer || ''),
+        hasVoice: !!response.audio,
+        audioUrl: response.audio?.audio_url,
+        citations: response.citations || [],
       }
 
       setMessages(prev => [...prev, botResponse])
@@ -546,6 +577,25 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
 
         {/* Right Section - Language Toggle - Full Window Right */}
         <div className="absolute right-6 top-1/2 transform -translate-y-1/2 flex items-center gap-4">
+          {currentSessionId && (
+            <motion.button
+              type="button"
+              onClick={handleExportSessionPdf}
+              disabled={isExportingPdf}
+              className="flex items-center space-x-2 px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg transition-colors border border-gray-200 disabled:opacity-50"
+              whileHover={{ scale: isExportingPdf ? 1 : 1.02 }}
+              whileTap={{ scale: isExportingPdf ? 1 : 0.98 }}
+            >
+              {isExportingPdf ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span className="text-sm font-medium">
+                {selectedLanguage === 'en' ? 'PDF' : 'پی ڈی ایف'}
+              </span>
+            </motion.button>
+          )}
           {/* Language Toggle */}
           <motion.button
             onClick={() => setSelectedLanguage(prev => prev === 'en' ? 'ur' : 'en')}
@@ -811,11 +861,16 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
                           ? 'bg-[#4D69B1] text-white'
                           : 'bg-gray-100 text-gray-900'
                           }`}>
-                          <p className="text-sm leading-relaxed" dir={message.language === 'ur' ? 'rtl' : 'ltr'}>
-                            {message.text}
-                          </p>
+                          <ChatMessageMarkdown
+                            content={message.text}
+                            variant={message.isUser ? 'user' : 'assistant'}
+                            dir={message.language === 'ur' ? 'rtl' : 'ltr'}
+                          />
 
-                          {/* Voice Controls */}
+                          {!message.isUser && message.citations && message.citations.length > 0 && (
+                            <CitationBlock citations={message.citations} />
+                          )}
+
                           <div className="flex items-center space-x-2 mt-2">
                             <span className="text-xs opacity-70">
                               {message.timestamp.toLocaleTimeString()}

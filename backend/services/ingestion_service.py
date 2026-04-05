@@ -3,6 +3,9 @@ Ingestion Service
 -----------------
 Full PDF ingestion pipeline: file validation, text extraction, chunking,
 indexing into ChromaDB via corpus_service, and user stat updates.
+
+Large PDFs are processed in the background so the upload request returns
+immediately.
 """
 import sys as _sys
 import os as _os
@@ -12,7 +15,10 @@ if _BACKEND_DIR not in _sys.path:
 
 import os
 import re
+import asyncio
+import logging
 from datetime import datetime
+from typing import Dict
 import pdfplumber
 
 from config import Config
@@ -20,6 +26,19 @@ from auth import update_user_stats
 from database import db_manager
 from services.corpus_service import add_file_to_corpus, get_user_files
 from services.embedding_service import EmbeddingService
+
+logger = logging.getLogger(__name__)
+
+# In-memory status tracker: {username::filename -> status dict}
+_processing_status: Dict[str, dict] = {}
+
+
+def _status_key(username: str, filename: str) -> str:
+    return f"{username}::{filename}"
+
+
+def get_file_status(username: str, filename: str) -> dict | None:
+    return _processing_status.get(_status_key(username, filename))
 
 
 # ──────────────────────────────────────────────
@@ -69,11 +88,6 @@ def extract_text_from_pdf(filepath: str) -> tuple[str, int]:
 def split_text_into_chunks(text: str, chunk_size: int = 1000, overlap: int = 200) -> list:
     """
     Split *text* into overlapping fixed-size chunks that break on word boundaries.
-
-    Args:
-        text:       The full document text to split.
-        chunk_size: Approximate maximum characters per chunk.
-        overlap:    Number of characters to overlap between consecutive chunks.
     """
     text = re.sub(r"\s+", ' ', text).strip()
     chunks, start = [], 0
@@ -92,74 +106,128 @@ def split_text_into_chunks(text: str, chunk_size: int = 1000, overlap: int = 200
     return chunks
 
 
+_PAGE_MARKER_RE = re.compile(r"\[Page\s+(\d+)\]")
+
+
+def assign_chunk_pages(chunks: list[str]) -> list[int | None]:
+    """
+    Determine the starting page for each chunk by scanning for [Page N] markers.
+    Chunks without a marker inherit the page from the nearest preceding chunk.
+    """
+    pages: list[int | None] = []
+    for chunk in chunks:
+        matches = _PAGE_MARKER_RE.findall(chunk)
+        pages.append(int(matches[0]) if matches else None)
+
+    last_known: int | None = None
+    for i in range(len(pages)):
+        if pages[i] is not None:
+            last_known = pages[i]
+        else:
+            pages[i] = last_known
+    return pages
+
+
+# ──────────────────────────────────────────────
+# Background embedding task
+# ──────────────────────────────────────────────
+
+def _run_embedding_pipeline(username: str, filename: str, filepath: str):
+    """CPU-bound embedding + indexing work. Runs in a thread via asyncio."""
+    key = _status_key(username, filename)
+    try:
+        _processing_status[key] = {"status": "extracting", "progress": 0}
+
+        text, page_count = extract_text_from_pdf(filepath)
+        if not text.strip():
+            _processing_status[key] = {"status": "error", "detail": "No text found in PDF"}
+            return
+
+        _processing_status[key] = {"status": "chunking", "progress": 20}
+        chunks = split_text_into_chunks(text)
+        chunk_pages = assign_chunk_pages(chunks)
+
+        _processing_status[key] = {"status": "embedding", "progress": 40, "total_chunks": len(chunks)}
+        embeddings = EmbeddingService.embed_documents(chunks)
+
+        _processing_status[key] = {"status": "indexing", "progress": 80}
+        metadata = {
+            'filename':    filename,
+            'page_count':  page_count,
+            'upload_time': datetime.now().isoformat(),
+            'username':    username,
+            'local_path':  filepath,
+        }
+        add_file_to_corpus(username, filename, metadata, chunks, embeddings, chunk_pages=chunk_pages)
+
+        files = get_user_files(username)
+        update_user_stats(username, pdf_count=len(files))
+
+        try:
+            from services.progress_service import log_activity, _ensure_progress_doc
+            from services.gamification_service import award_xp
+            _ensure_progress_doc(username)
+            log_activity(
+                username=username,
+                action_type="document_uploaded",
+                title=f"Uploaded {filename}",
+                description=f"{page_count} pages, {len(chunks)} chunks indexed",
+            )
+            award_xp(username, "pdf_uploaded")
+        except Exception:
+            pass
+
+        _processing_status[key] = {
+            "status": "ready",
+            "progress": 100,
+            "text_length": len(text),
+            "chunks_count": len(chunks),
+            "page_count": page_count,
+        }
+        logger.info("Background indexing complete for %s/%s (%d chunks)", username, filename, len(chunks))
+    except Exception as exc:
+        logger.exception("Background indexing failed for %s/%s", username, filename)
+        _processing_status[key] = {"status": "error", "detail": str(exc)}
+
+
+async def _background_embed(username: str, filename: str, filepath: str):
+    """Kick the CPU-bound work into a thread so we don't block the event loop."""
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(None, _run_embedding_pipeline, username, filename, filepath)
+
+
 # ──────────────────────────────────────────────
 # Upload orchestration
 # ──────────────────────────────────────────────
 
-def process_pdf_upload(file, username: str) -> dict:
+async def process_pdf_upload(file, username: str) -> dict:
     """
-    End-to-end PDF ingestion:
-      1. Validate file type.
-      2. Save to the user's PDF directory.
-      3. Extract text with pdfplumber.
-      4. Split into overlapping chunks.
-      5. Index chunks in ChromaDB + update MongoDB via corpus_service.
-      6. Update the user's pdf_count stat.
-
-    Args:
-        file:     FastAPI UploadFile (or Flask FileStorage) object.
-        username: Authenticated user who owns the upload.
-
-    Returns:
-        Dict with message, metadata, text_length, chunks_count.
-
-    Raises:
-        ValueError: If the file type is invalid or the PDF contains no text.
+    Save the uploaded PDF and start background embedding.
+    Returns immediately with status "processing" so the client can poll.
     """
     if not getattr(file, 'filename', None) or not allowed_file(file.filename):
         raise ValueError('Invalid file type')
 
-    # Save file to user's PDF directory
     user_dirs = db_manager.get_user_directory(username)
-    filename  = sanitize_filename(file.filename)
-    filepath  = os.path.join(user_dirs['pdfs'], filename)
+    filename = sanitize_filename(file.filename)
+    filepath = os.path.join(user_dirs['pdfs'], filename)
 
     if hasattr(file, 'save'):
         file.save(filepath)
     else:
-        # FastAPI UploadFile
         file.file.seek(0)
         with open(filepath, 'wb') as out:
             out.write(file.file.read())
 
-    # Extract and validate text
-    text, page_count = extract_text_from_pdf(filepath)
-    if not text.strip():
-        raise ValueError('No text found in PDF')
+    key = _status_key(username, filename)
+    _processing_status[key] = {"status": "processing", "progress": 0}
 
-    # Build metadata and chunk
-    metadata = {
-        'filename':    filename,
-        'page_count':  page_count,
-        'upload_time': datetime.now().isoformat(),
-        'username':    username,
-        'local_path':  filepath,
-    }
-    chunks = split_text_into_chunks(text)
-    embeddings = EmbeddingService.embed_documents(chunks)
-
-    # Persist to ChromaDB + MongoDB
-    add_file_to_corpus(username, filename, metadata, chunks, embeddings)
-
-    # Refresh user stat
-    files = get_user_files(username)
-    update_user_stats(username, pdf_count=len(files))
+    asyncio.create_task(_background_embed(username, filename, filepath))
 
     return {
-        'message':      'PDF processed successfully',
-        'metadata':     metadata,
-        'text_length':  len(text),
-        'chunks_count': len(chunks),
+        'message': 'PDF upload received, indexing in background',
+        'filename': filename,
+        'status': 'processing',
     }
 
 
@@ -171,11 +239,9 @@ def list_user_pdfs(username: str) -> list:
     """
     List all PDF files present in the user's filesystem PDF directory,
     sorted newest-first by modification time.
-
-    Each entry is a dict with: filename, upload_time.
     """
     user_dirs = db_manager.get_user_directory(username)
-    pdf_dir   = user_dirs['pdfs']
+    pdf_dir = user_dirs['pdfs']
 
     if not os.path.exists(pdf_dir):
         return []
@@ -184,8 +250,16 @@ def list_user_pdfs(username: str) -> list:
     for fname in os.listdir(pdf_dir):
         if allowed_file(fname):
             full_path = os.path.join(pdf_dir, fname)
-            mtime     = datetime.fromtimestamp(os.path.getmtime(full_path)).isoformat()
-            files.append({'filename': fname, 'upload_time': mtime})
+            mtime = datetime.fromtimestamp(os.path.getmtime(full_path)).isoformat()
+            try:
+                size_bytes = os.path.getsize(full_path)
+            except OSError:
+                size_bytes = 0
+            files.append({
+                'filename': fname,
+                'upload_time': mtime,
+                'size_bytes': size_bytes,
+            })
 
     files.sort(key=lambda x: x['upload_time'], reverse=True)
     return files

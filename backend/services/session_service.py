@@ -61,12 +61,12 @@ def detach_doc(session_id: str, filename: str) -> bool:
 # Message management
 # ──────────────────────────────────────────────
 
-def add_message(session_id: str, question: str, answer: str) -> bool:
+def add_message(session_id: str, question: str, answer: str, citations: list | None = None) -> bool:
     """
     Append a Q&A message pair to the session.
     Returns True on success.
     """
-    return db_manager.add_message_to_session(session_id, question, answer)
+    return db_manager.add_message_to_session(session_id, question, answer, citations=citations)
 
 
 def get_messages(session_id: str, limit: int = None) -> list:

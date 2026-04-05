@@ -3,7 +3,7 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from datetime import datetime
 
 from auth import get_current_user
@@ -11,6 +11,7 @@ from services import generation_service, session_service, corpus_service
 from services.ingestion_service import sanitize_filename
 from tts_service import text_to_speech
 from services.retrieval_service import is_urdu_dominant
+from database import db_manager
 
 router = APIRouter()
 
@@ -153,6 +154,7 @@ def get_chat_session(session_id: str, current_user: str = Depends(get_current_us
                 'question':  msg['question'],
                 'answer':    msg['answer'],
                 'timestamp': msg['timestamp'].isoformat(),
+                'citations': msg.get('citations', []),
             }
             for msg in session.get('messages', [])
         ],
@@ -202,7 +204,14 @@ async def attach_docs_to_session(
         raise HTTPException(status_code=400, detail='None of the selected documents are indexed for this user')
 
     if session_service.attach_docs(session_id, resolved_docs):
-        return {'message': 'Documents attached to session successfully', 'attached_docs': resolved_docs}
+        # Return full session attachment list so the client never drops earlier files
+        updated = session_service.get_session(session_id) or {}
+        full_attached = updated.get('attached_docs') or []
+        return {
+            'message': 'Documents attached to session successfully',
+            'attached_docs': full_attached,
+            'newly_attached': resolved_docs,
+        }
     raise HTTPException(status_code=500, detail='Failed to attach documents')
 
 @router.delete('/chat-sessions/{session_id}/docs/{filename:path}')
@@ -298,8 +307,8 @@ async def send_message_to_session(
         )
         _maybe_add_audio(result, include_audio)
 
-        # Persist the message to the session
-        session_service.add_message(session_id, question, result['answer'])
+        # Persist the message (with citations) to the session
+        session_service.add_message(session_id, question, result['answer'], citations=result.get('citations'))
 
         response_data = {
             'question':       question,
@@ -312,7 +321,8 @@ async def send_message_to_session(
 
         for key in ['source_origin', 'used_private_docs', 'used_global_corpus', 
                    'not_found_in_user_docs', 'supporting_chunk_ids', 
-                   'active_source_name', 'confidence', 'source_documents_used']:
+                   'active_source_name', 'confidence', 'source_documents_used',
+                   'citations']:
             if key in result:
                 response_data[key] = result[key]
         response_data['session_attached_docs'] = resolved_attached_docs
@@ -342,7 +352,33 @@ def get_session_messages(
                 'question':  msg['question'],
                 'answer':    msg['answer'],
                 'timestamp': msg['timestamp'].isoformat(),
+                'citations': msg.get('citations', []),
             }
             for msg in messages
         ]
     }
+
+
+@router.get('/chat-sessions/{session_id}/export-pdf')
+def export_chat_session_pdf(
+    session_id: str,
+    current_user: str = Depends(get_current_user),
+):
+    """Download a PDF summary (Q&A transcript) for a chat session."""
+    session = session_service.get_session(session_id)
+    if not session:
+        raise HTTPException(status_code=404, detail='Chat session not found')
+    if session['username'] != current_user:
+        raise HTTPException(status_code=403, detail='Unauthorized access')
+
+    from services.pdf_export_service import build_session_summary_pdf_bytes, pdf_response_headers
+
+    messages = session.get('messages') or []
+    blocks = [{'question': m['question'], 'answer': m['answer']} for m in messages]
+    name = session.get('session_name') or 'Chat'
+    pdf_bytes = build_session_summary_pdf_bytes(name, blocks)
+    return Response(
+        content=pdf_bytes,
+        media_type='application/pdf',
+        headers=pdf_response_headers(f'session_{session_id}.pdf'),
+    )

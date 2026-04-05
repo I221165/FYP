@@ -20,8 +20,108 @@ from services.retrieval_service import (
     augment_question_with_context,
 )
 from services.session_service import format_history as format_session_history
+from services.learner_profile_service import get_profile
 from database import db_manager
 from schemas.answer import GroundedAnswer
+
+
+import re as _re_mod
+
+_PAGE_RE = _re_mod.compile(r"\[Page\s+(\d+)\]")
+_CITATION_QUOTE_LEN = 150
+_FIGURE_JUNK_RE = _re_mod.compile(
+    r"^[\d\s\*\.\-\+\|\\/\(\)\[\]{}:;,<>=#@&^~]+$"
+)
+
+
+def _clean_quote(text: str) -> str:
+    """Extract a readable prose snippet, skipping diagram/figure label noise."""
+    raw = _PAGE_RE.sub("", text).strip()
+    lines = raw.split(". ")
+    prose_parts: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if _FIGURE_JUNK_RE.match(stripped):
+            continue
+        if len(stripped) < 8 and not any(ch.isalpha() for ch in stripped):
+            continue
+        prose_parts.append(stripped)
+        if sum(len(p) for p in prose_parts) >= _CITATION_QUOTE_LEN:
+            break
+
+    joined = ". ".join(prose_parts)
+    if not joined:
+        joined = raw
+
+    quote = joined[:_CITATION_QUOTE_LEN].rstrip()
+    if len(joined) > _CITATION_QUOTE_LEN:
+        last_space = quote.rfind(" ")
+        if last_space > _CITATION_QUOTE_LEN // 2:
+            quote = quote[:last_space]
+        quote += " …"
+    return quote
+
+
+def _get_page(chunk) -> int | None:
+    """
+    Resolve page number for a chunk.
+    Priority: metadata start_page > [Page N] marker in text.
+    """
+    meta_page = chunk.metadata.get("start_page") if chunk.metadata else None
+    if meta_page is not None:
+        return int(meta_page)
+
+    matches = _PAGE_RE.findall(chunk.text)
+    if matches:
+        return int(matches[0])
+
+    return None
+
+
+def _extract_citations(chunks) -> list[dict]:
+    """
+    Build a list of citation dicts from retrieved chunks.
+    Each citation has: source, page (if found), quote (short snippet).
+    Deduplicates by (source, page).
+    """
+    seen: set[tuple] = set()
+    citations: list[dict] = []
+    for c in chunks:
+        page = _get_page(c)
+
+        dedup_key = (c.source_name, page)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        quote = _clean_quote(c.text)
+
+        citations.append({
+            "source": c.source_name,
+            "scope": c.source_scope,
+            "page": page,
+            "quote": quote,
+        })
+    return citations
+
+
+_STYLE_DIRECTIVES = {
+    "detailed": (
+        "Adapt your answer for a beginner learner: explain concepts in simple, "
+        "clear language. Include practical examples and analogies. Break down "
+        "complex ideas step by step."
+    ),
+    "moderate": (
+        "Provide balanced explanations. Include an example when a concept is "
+        "non-trivial, but avoid over-explaining basics."
+    ),
+    "concise": (
+        "Be concise and direct. Assume the reader has strong foundational "
+        "knowledge. Skip introductory explanations and focus on specifics."
+    ),
+}
 
 
 # ──────────────────────────────────────────────
@@ -53,7 +153,13 @@ def sanitize_urdu_answer(text: str) -> str:
 # Prompt construction
 # ──────────────────────────────────────────────
 
-def build_prompt(context: str, conversation_history: str, question: str, is_urdu: bool) -> str:
+def build_prompt(
+    context: str,
+    conversation_history: str,
+    question: str,
+    is_urdu: bool,
+    style_directive: str = "",
+) -> str:
     """
     Build the system prompt sent to the Groq LLM.
 
@@ -62,6 +168,8 @@ def build_prompt(context: str, conversation_history: str, question: str, is_urdu
         conversation_history: Pre-formatted string of recent Q&A pairs.
         question:             The (optionally augmented) user question.
         is_urdu:              Whether the question was asked in Urdu.
+        style_directive:      Personalization instruction derived from the
+                              learner profile (detail level, examples, etc.).
     """
     language_directive = (
         "Respond in Urdu only. Avoid English words unless they are part of names or unavoidable technical terms."
@@ -69,12 +177,16 @@ def build_prompt(context: str, conversation_history: str, question: str, is_urdu
         else "Respond in English."
     )
     history_block = conversation_history if conversation_history else "No previous conversation history."
+
+    style_block = f"\n{style_directive}\n" if style_directive else ""
+
     return (
         f"Answer using ONLY the following content from the PDF:\n\n"
         f"{context}\n\n"
         f"{history_block}\n\n"
         f"Current Question: {question}\n\n"
-        f"Language: {language_directive}\n\n"
+        f"Language: {language_directive}\n"
+        f"{style_block}\n"
         f"Please provide a clear and accurate answer based on the PDF content provided. "
         f"Use the conversation history as context to understand references to previous questions or topics."
     )
@@ -173,8 +285,13 @@ def generate_answer(username: str, question: str, session_id: str = None, attach
     else:
         conversation_history = db_manager.format_conversation_history(username)
 
-    # 7. Build prompt and call LLM
-    prompt = build_prompt(combined_context, conversation_history, augmented_question, is_urdu)
+    # 7. Fetch learner profile for personalized answer style
+    profile = get_profile(username)
+    detail_level = profile.get("preferred_detail_level", "moderate")
+    style_directive = _STYLE_DIRECTIVES.get(detail_level, "")
+
+    # 8. Build prompt and call LLM
+    prompt = build_prompt(combined_context, conversation_history, augmented_question, is_urdu, style_directive=style_directive)
 
     try:
         answer = call_groq_llm(prompt, augmented_question)
@@ -194,7 +311,25 @@ def generate_answer(username: str, question: str, session_id: str = None, attach
     if user_stats:
         update_user_stats(username, query_count=user_stats.get("total_queries", 0) + 1)
 
+    # 11. Log activity and award XP for the chat question
+    try:
+        from services.progress_service import log_activity, _ensure_progress_doc, update_streak
+        from services.gamification_service import award_xp
+        _ensure_progress_doc(username)
+        log_activity(
+            username=username,
+            action_type="chat_question",
+            title="Asked a question",
+            description=question[:80],
+        )
+        award_xp(username, "chat_question")
+        update_streak(username)
+    except Exception:
+        pass
+
     # Build transparent provenance payload for frontend auditing.
+    citations = _extract_citations(retrieval.final_chunks[:3])
+
     source_documents_used = []
     seen_sources = set()
     for c in retrieval.final_chunks:
@@ -218,10 +353,10 @@ def generate_answer(username: str, question: str, session_id: str = None, attach
         confidence="high" if len(retrieval.final_chunks) > 0 else "low"
     )
 
-    # Return dict with backward-compatible legacy keys injected
     return grounded_answer.model_dump() | {
         "answer": answer,
         "metadata": best_chunk.metadata,
         "relevance_score": best_chunk.rerank_score if best_chunk.rerank_score is not None else best_chunk.vector_score,
         "source_documents_used": source_documents_used,
+        "citations": citations,
     }

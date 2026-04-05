@@ -1,5 +1,6 @@
 import sys
 import os
+import threading
 
 _BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _BACKEND_DIR not in sys.path:
@@ -13,12 +14,21 @@ class RerankerService:
     Lazily loads the CrossEncoder model for reranking retrieval results.
     """
     _model = None
+    _model_lock = threading.Lock()
 
     @classmethod
     def _get_model(cls):
-        if cls._model is None:
+        if cls._model is not None:
+            return cls._model
+        with cls._model_lock:
+            if cls._model is not None:
+                return cls._model
             from sentence_transformers import CrossEncoder
-            cls._model = CrossEncoder("cross-encoder/ms-marco-MiniLM-L-6-v2")
+            cls._model = CrossEncoder(
+                "cross-encoder/ms-marco-MiniLM-L-6-v2",
+                device="cpu",
+                model_kwargs={"low_cpu_mem_usage": False},
+            )
         return cls._model
 
     @classmethod

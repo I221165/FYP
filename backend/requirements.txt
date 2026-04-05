@@ -9,6 +9,9 @@ numpy>=1.26.4
 PyJWT==2.8.0
 bcrypt==4.1.2
 pymongo==4.6.1
+langchain-core
+langchain-groq
+sentence-transformers
 torch>=2.0.0
 transformers>=4.30.0
 scipy>=1.10.0 
@@ -16,3 +19,4 @@ scipy>=1.10.0
 sentencepiece
 #flask
 flask
+fpdf2>=2.8.0

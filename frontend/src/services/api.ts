@@ -245,89 +245,144 @@ export const chatAPI = {
     const response = await apiClient.get(`/chat/chat-sessions/${sessionId}/messages`, { params })
     return response.data
   },
+
+  exportSessionPdf: async (sessionId: string): Promise<Blob> => {
+    const response = await apiClient.get(
+      `/chat/chat-sessions/${encodeURIComponent(sessionId)}/export-pdf`,
+      { responseType: 'blob' },
+    )
+    return response.data as Blob
+  },
 }
 
 // ==================== QUIZ APIs ====================
 
+// ==================== PROGRESS APIs ====================
+
+export const progressAPI = {
+  getStats: async (username: string) => {
+    const response = await apiClient.get(`/progress/stats/${username}`)
+    return response.data
+  },
+
+  getTopics: async (username: string) => {
+    const response = await apiClient.get(`/progress/topics/${username}`)
+    return response.data
+  },
+
+  getActivity: async (username: string, limit: number = 20) => {
+    const response = await apiClient.get(`/progress/activity/${username}`, { params: { limit } })
+    return response.data
+  },
+
+  getScoreHistory: async (username: string, days: number = 30) => {
+    const response = await apiClient.get(`/progress/score-history/${username}`, { params: { days } })
+    return response.data
+  },
+
+  getQuizHistory: async (username: string, limit: number = 20) => {
+    const response = await apiClient.get(`/progress/quiz-history/${username}`, { params: { limit } })
+    return response.data
+  },
+
+  getDueReviews: async (username: string) => {
+    const response = await apiClient.get(`/progress/due-reviews/${username}`)
+    return response.data
+  },
+
+  getInsights: async (username: string) => {
+    const response = await apiClient.get(`/progress/insights/${username}`)
+    return response.data
+  },
+
+  getTopicGraph: async (username: string) => {
+    const response = await apiClient.get(`/progress/topic-graph/${username}`)
+    return response.data
+  },
+
+  refreshTopicGraph: async (username: string) => {
+    const response = await apiClient.post(`/progress/topic-graph/${username}/refresh`)
+    return response.data
+  },
+
+  getBadges: async (username: string) => {
+    const response = await apiClient.get(`/progress/badges/${username}`)
+    return response.data
+  },
+
+  getProfile: async (username: string) => {
+    const response = await apiClient.get(`/progress/profile/${username}`)
+    return response.data
+  },
+}
+
 export const quizAPI = {
-  // Generate Quiz using SSE Stream
-  generateQuizStream: async (
+  submitQuiz: async (payload: {
+    username: string
+    source_documents: string[]
+    language: string
+    started_at: string
+    completed_at: string
+    questions: any[]
+    custom_topic?: string
+  }) => {
+    const response = await apiClient.post('/quiz/submit', payload)
+    return response.data
+  },
+
+  /** PDF of a saved quiz (questions + answer key). */
+  downloadQuizPdf: async (quizId: string): Promise<Blob> => {
+    const response = await apiClient.get(`/quiz/export/${encodeURIComponent(quizId)}`, {
+      responseType: 'blob',
+    })
+    return response.data as Blob
+  },
+
+  /** PDF for the current on-screen quiz (before or after submit). */
+  downloadQuizPreview: async (payload: {
+    username: string
+    title?: string
+    subtitle?: string
+    include_answer_key?: boolean
+    questions: any[]
+  }): Promise<Blob> => {
+    const response = await apiClient.post('/quiz/export-preview', payload, {
+      responseType: 'blob',
+    })
+    return response.data as Blob
+  },
+
+  generateQuiz: async (
     username: string,
     docIds: string[],
     mcqCount: number,
     includeShort: boolean,
-    onChunk?: (text: string) => void
+    customTopic?: string,
   ): Promise<any> => {
-    const token = localStorage.getItem('token')
-
-    // We use native fetch for SSE streaming
-    const response = await fetch(`${API_BASE_URL}/quiz/generate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-      },
-      body: JSON.stringify({
-        username,
-        doc_ids: docIds,
-        mcq_count: mcqCount,
-        include_short: includeShort
-      })
-    })
-
-    if (!response.body) throw new Error('No response body')
-
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder('utf-8')
-    let fullText = ''
-
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-
-      const chunk = decoder.decode(value, { stream: true })
-      const lines = chunk.split('\n')
-
-      for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          const dataStr = line.slice(6)
-          if (dataStr === '[DONE]') {
-            break
-          }
-          let parsed: any = null
-          try {
-            parsed = JSON.parse(dataStr)
-          } catch (e) {
-            // Ignore parse errors on incomplete chunks
-          }
-          if (parsed) {
-            if (parsed.error) {
-              throw new Error(parsed.error)
-            }
-            if (parsed.content) {
-              fullText += parsed.content
-              if (onChunk) onChunk(fullText)
-            }
-          }
-        }
-      }
+    const body: Record<string, unknown> = {
+      username,
+      doc_ids: docIds,
+      mcq_count: mcqCount,
+      include_short: includeShort,
     }
-
-    // Try to parse the final accumulated text as JSON
-    try {
-      // Find the first { and last }
-      const startIdx = fullText.indexOf('{')
-      const endIdx = fullText.lastIndexOf('}')
-      if (startIdx !== -1 && endIdx !== -1) {
-        const jsonStr = fullText.substring(startIdx, endIdx + 1)
-        return JSON.parse(jsonStr)
-      }
-      throw new Error("Invalid output format")
-    } catch (error) {
-      console.error("Failed to parse quiz JSON", fullText)
-      throw new Error("The AI generated an invalid format. Please try again.")
+    if (customTopic && customTopic.trim()) {
+      body.custom_topic = customTopic.trim()
     }
-  }
+    const response = await apiClient.post('/quiz/generate', body)
+    return response.data
+  },
+}
+
+export const pdfStatusAPI = {
+  getIngestionStatus: async (username: string, filename: string) => {
+    const response = await apiClient.get(`/pdfs/status/${username}/${encodeURIComponent(filename)}`)
+    return response.data
+  },
+
+  syncGlobalCorpus: async () => {
+    const response = await apiClient.post('/pdfs/sync-global')
+    return response.data
+  },
 }
 
 export default apiClient
