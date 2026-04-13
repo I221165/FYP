@@ -2,6 +2,7 @@ import sys
 import os
 import json
 import logging
+import requests
 from typing import List, Optional
 
 MAX_CUSTOM_TOPIC_LEN = 500
@@ -14,7 +15,7 @@ if BACKEND_DIR not in sys.path:
 from langchain_groq import ChatGroq
 from langchain_core.prompts import PromptTemplate
 from config import Config
-from services.retrieval_service import query_chunks
+from services.retrieval_service import query_chunks, is_urdu_dominant
 from services.corpus_service import get_user_files
 from services.learner_profile_service import get_profile
 from services.quiz_memory_service import (
@@ -37,6 +38,7 @@ QUIZ_PROMPT = """You are an expert tutor. Create a quiz based ONLY on the follow
 {difficulty_instructions}
 {topic_focus_block}
 {avoid_repetition_block}
+{language_block}
 Instructions:
 1. {distribution_instructions}Generate exactly {mcq_count} multiple choice questions total. If the text does not contain enough information to create {mcq_count} unique and strictly non-repeating questions, generate as many unique ones as possible and stop. DO NOT repeat questions or topics.
 2. {short_instructions}
@@ -72,6 +74,39 @@ DIVERSE_SEED_QUERIES = [
     "important examples, applications, and case studies",
     "comparisons, differences, and relationships between topics",
 ]
+
+DIVERSE_SEED_QUERIES_URDU = [
+    "اہم تصورات، تعریفات، اور بنیادی خیالات",
+    "اہم مثالیں، استعمالات، اور کیس اسٹڈیز",
+    "موازنے، فرق، اور موضوعات کے درمیان تعلقات",
+]
+
+
+def _translate_urdu_to_english(text: str) -> str | None:
+    """Quick Groq call to translate Urdu text to English for embedding search."""
+    try:
+        resp = requests.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            json={
+                "model": "llama-3.3-70b-versatile",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Translate the following Urdu text into English. Return ONLY the English translation.",
+                    },
+                    {"role": "user", "content": text},
+                ],
+                "temperature": 0.0,
+            },
+            headers={"Authorization": f"Bearer {Config.GROQ_API_KEY}"},
+            timeout=12,
+        )
+        resp.raise_for_status()
+        translated = resp.json()["choices"][0]["message"]["content"].strip()
+        return translated if translated and len(translated) > 2 else None
+    except Exception as exc:
+        logger.warning("Urdu→English translation failed: %s", exc)
+        return None
 
 
 def _distribute(total: int, buckets: int) -> List[int]:
@@ -115,6 +150,16 @@ def _topic_focus_block(topic_focus: str) -> str:
     )
 
 
+def _language_block(language: str) -> str:
+    lang = (language or "en").strip().lower()
+    if lang == "ur":
+        return (
+            "LANGUAGE: Write the entire quiz in Urdu: every question, every MCQ option, and every short-answer "
+            "key must use Urdu script. Stay faithful to the CONTEXT; do not invent facts.\n\n"
+        )
+    return ""
+
+
 async def _generate_for_context(
     context: str,
     mcq_count: int,
@@ -122,6 +167,7 @@ async def _generate_for_context(
     difficulty: str = "medium",
     topic_focus: str = "",
     avoid_repetition_block: str = "",
+    language: str = "en",
 ) -> List[dict]:
     if mcq_count <= 0 and short_count <= 0:
         return []
@@ -142,6 +188,7 @@ async def _generate_for_context(
         "difficulty_instructions": difficulty_instructions,
         "topic_focus_block": _topic_focus_block(topic_focus),
         "avoid_repetition_block": avoid_repetition_block or "",
+        "language_block": _language_block(language),
     })
 
     parsed = _extract_quiz_json(result.content if hasattr(result, "content") else str(result))
@@ -184,10 +231,16 @@ def _retrieve_global_for_topic(username: str, topic: str, n_results: int = 10, t
     seen_ids: set[str] = set()
     merged: list = []
     topic = topic.strip()
+
+    # If topic is Urdu, translate to English for the English embedding model
+    search_topic = topic
+    if is_urdu_dominant(topic):
+        search_topic = _translate_urdu_to_english(topic) or topic
+
     queries = [
-        topic,
-        f"{topic} key concepts definitions and main ideas",
-        f"{topic} examples applications and explanations",
+        search_topic,
+        f"{search_topic} key concepts definitions and main ideas",
+        f"{search_topic} examples applications and explanations",
     ]
     for seed_query in queries:
         retrieval = query_chunks(
@@ -205,7 +258,10 @@ def _retrieve_global_for_topic(username: str, topic: str, n_results: int = 10, t
 
 
 def _retrieve_doc_for_topic(username: str, topic: str, source_doc: str, n_results: int = 12, top_k: int = 4) -> list:
-    q = f"{topic.strip()}. Key concepts, definitions, and explanations relevant to this topic."
+    search_topic = topic.strip()
+    if is_urdu_dominant(search_topic):
+        search_topic = _translate_urdu_to_english(search_topic) or search_topic
+    q = f"{search_topic}. Key concepts, definitions, and explanations relevant to this topic."
     retrieval = query_chunks(
         username=username,
         question=q,
@@ -217,11 +273,14 @@ def _retrieve_doc_for_topic(username: str, topic: str, source_doc: str, n_result
     return retrieval.final_chunks
 
 
-def _retrieve_diverse_global(username: str, n_results: int = 10, top_k: int = 4) -> list:
+def _retrieve_diverse_global(username: str, n_results: int = 10, top_k: int = 4, language: str = "en") -> list:
     """Run multiple diverse queries against the global corpus and merge unique chunks."""
     seen_ids: set[str] = set()
     merged: list = []
-    for seed_query in DIVERSE_SEED_QUERIES:
+    seeds = DIVERSE_SEED_QUERIES
+    if language == "ur":
+        seeds = seeds + DIVERSE_SEED_QUERIES_URDU
+    for seed_query in seeds:
         retrieval = query_chunks(
             username=username,
             question=seed_query,
@@ -242,6 +301,7 @@ async def generate_quiz(
     mcq_count: int,
     include_short: bool,
     custom_topic: Optional[str] = None,
+    language: str = "en",
 ) -> dict:
     """
     Retrieve context for the provided documents and generate a quiz.
@@ -307,21 +367,31 @@ async def generate_quiz(
             if topic_focus:
                 chunks = _retrieve_global_for_topic(username, topic_focus)
             else:
-                chunks = _retrieve_diverse_global(username)
+                chunks = _retrieve_diverse_global(username, language=language)
             source_label = "global corpus"
         else:
             if topic_focus:
                 chunks = _retrieve_doc_for_topic(username, topic_focus, source_doc)
             else:
-                retrieval = query_chunks(
-                    username=username,
-                    question="key concepts, definitions, and main ideas",
-                    n_results=10,
-                    top_k=4,
-                    active_doc_id=source_doc,
-                    strict_private_only=True
-                )
-                chunks = retrieval.final_chunks
+                seed_queries = ["key concepts, definitions, and main ideas"]
+                if language == "ur":
+                    seed_queries.append("اہم تصورات، تعریفات، اور بنیادی خیالات")
+                all_chunks = []
+                seen_ids: set[str] = set()
+                for sq in seed_queries:
+                    retrieval = query_chunks(
+                        username=username,
+                        question=sq,
+                        n_results=10,
+                        top_k=4,
+                        active_doc_id=source_doc,
+                        strict_private_only=True
+                    )
+                    for c in retrieval.final_chunks:
+                        if c.chunk_id not in seen_ids:
+                            seen_ids.add(c.chunk_id)
+                            all_chunks.append(c)
+                chunks = all_chunks
             source_label = f"document '{source_doc}'"
 
         if not chunks:
@@ -352,6 +422,7 @@ async def generate_quiz(
             difficulty=quiz_difficulty,
             topic_focus=topic_focus,
             avoid_repetition_block=avoid_block,
+            language=language,
         )
         merged_quiz_items.extend(quiz_items)
 

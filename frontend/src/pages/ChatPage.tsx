@@ -476,9 +476,9 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
       // Query backend AI chatbot specifically linked to this session
       let response;
       if (currentSessionId) {
-        response = await chatAPI.sendMessageToSession(currentSessionId, question, false)
+        response = await chatAPI.sendMessageToSession(currentSessionId, question, false, selectedLanguage)
       } else {
-        response = await chatAPI.queryPDF(username, question, false)
+        response = await chatAPI.queryPDF(username, question, false, selectedLanguage)
       }
 
       const botResponse: Message = {
@@ -868,7 +868,7 @@ const ChatPage: React.FC<ChatPageProps> = ({ onBackToMain, isTutorialMode = fals
                           />
 
                           {!message.isUser && message.citations && message.citations.length > 0 && (
-                            <CitationBlock citations={message.citations} />
+                            <CitationBlock citations={message.citations} locale={message.language === 'ur' ? 'ur' : 'en'} />
                           )}
 
                           <div className="flex items-center space-x-2 mt-2">

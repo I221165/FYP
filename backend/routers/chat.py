@@ -74,6 +74,40 @@ def _resolve_attached_docs(username: str, requested_docs: list) -> list:
     return resolved
 
 
+# ──────────────────────────── public (guest) query ─────────────────────────
+
+@router.options('/query-public')
+async def query_public_options():
+    return JSONResponse(content={}, status_code=200)
+
+
+@router.post('/query-public')
+async def query_public(request: Request):
+    """Unauthenticated Q&A against the global corpus only."""
+    data = None
+    try:
+        data = await request.json()
+    except Exception:
+        pass
+    if not data or not (data.get('question') or '').strip():
+        raise HTTPException(status_code=400, detail='Question is required')
+
+    question = data['question'].strip()
+    rl = data.get('response_language') or data.get('language')
+    if isinstance(rl, str):
+        rl = rl.strip().lower()
+        if rl not in ('en', 'ur'):
+            rl = None
+    else:
+        rl = None
+    try:
+        result = generation_service.generate_answer('__guest__', question, response_language=rl)
+        result.pop('audio', None)
+        return result
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f'Failed to answer: {str(exc)}')
+
+
 # ──────────────────────────────── legacy query ───────────────────────────────
 
 @router.options('/query')
@@ -95,6 +129,13 @@ async def query_pdf(request: Request, current_user: str = Depends(get_current_us
     username      = (data.get('username') or '').strip()
     question      = data.get('question') or ''
     include_audio = data.get('include_audio', False)
+    rl = data.get('response_language') or data.get('language')
+    if isinstance(rl, str):
+        rl = rl.strip().lower()
+        if rl not in ('en', 'ur'):
+            rl = None
+    else:
+        rl = None
 
     if not username or not question:
         raise HTTPException(status_code=400, detail='Question and username required')
@@ -102,7 +143,7 @@ async def query_pdf(request: Request, current_user: str = Depends(get_current_us
         raise HTTPException(status_code=403, detail='Unauthorized access')
 
     try:
-        result = generation_service.generate_answer(username, question)
+        result = generation_service.generate_answer(username, question, response_language=rl)
         _maybe_add_audio(result, include_audio)
         return result
     except Exception as exc:
@@ -292,6 +333,13 @@ async def send_message_to_session(
     data          = await request.json()
     question      = (data.get('message') or data.get('question', '')).strip()
     include_audio = data.get('include_audio', False)
+    rl = data.get('response_language') or data.get('language')
+    if isinstance(rl, str):
+        rl = rl.strip().lower()
+        if rl not in ('en', 'ur'):
+            rl = None
+    else:
+        rl = None
 
     if not question:
         raise HTTPException(status_code=400, detail='Message is required')
@@ -303,7 +351,8 @@ async def send_message_to_session(
             current_user,
             question,
             session_id=session_id,
-            attached_docs=resolved_attached_docs
+            attached_docs=resolved_attached_docs,
+            response_language=rl,
         )
         _maybe_add_audio(result, include_audio)
 

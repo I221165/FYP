@@ -30,6 +30,27 @@ def _get_cache_key(text: str, language: str) -> str:
     cache_string = f"{normalized_text}|{language}"
     return hashlib.md5(cache_string.encode('utf-8')).hexdigest()
 
+TTS_MAX_CHARS = 500  # hard limit for VITS model — keeps CPU time under ~10 s
+
+
+def _truncate_for_tts(text: str, limit: int = TTS_MAX_CHARS) -> str:
+    """Truncate *text* to roughly *limit* characters on a sentence boundary."""
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    # Try to cut at the last sentence-ending punctuation before the limit
+    candidate = text[:limit]
+    for sep in ('.', '۔', '؟', '?', '!', '।', '\n'):
+        idx = candidate.rfind(sep)
+        if idx > limit // 3:
+            return candidate[: idx + 1].strip()
+    # Fallback: cut at last space
+    space = candidate.rfind(' ')
+    if space > limit // 3:
+        return candidate[:space].rstrip() + ' …'
+    return candidate.rstrip() + ' …'
+
+
 def text_to_speech(text: str, language: Optional[str] = None) -> dict:
     """
     Convert text to speech audio with caching.
@@ -46,25 +67,25 @@ def text_to_speech(text: str, language: Optional[str] = None) -> dict:
     
     # Detect language if not provided
     if language is None:
-        # Use existing chatbot language detection
         is_urdu = ChatbotProcessor._is_urdu_dominant(text)
         language = 'ur' if is_urdu else 'en'
     
     if language not in ['ur', 'en']:
         raise ValueError("Language must be 'ur' or 'en'")
     
+    # Truncate to keep CPU synthesis fast
+    tts_text = _truncate_for_tts(text)
+    
     # Check cache first
-    cache_key = _get_cache_key(text, language)
+    cache_key = _get_cache_key(tts_text, language)
     if cache_key in _tts_cache:
-        print(f"🎵 Using cached audio for: {text[:50]}...")
+        print(f"Using cached audio for: {tts_text[:50]}...")
         return _tts_cache[cache_key]
     
-    # Cache miss - generate new audio
-    print(f"🎙️ Generating new audio for: {text[:50]}...")
+    print(f"Generating audio ({len(tts_text)} chars, {language}): {tts_text[:60]}...")
     
-    # Get TTS engine and synthesize
     engine = get_tts_engine()
-    sample_rate, waveform = engine.synthesize(text, language)
+    sample_rate, waveform = engine.synthesize(tts_text, language)
     
     # Convert to WAV format in memory
     wav_buffer = io.BytesIO()

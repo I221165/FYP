@@ -44,7 +44,6 @@ const TrackProgressPage: React.FC<TrackProgressPageProps> = ({ onBackToMain }) =
   const [stats, setStats] = useState<any>(null)
   const [topics, setTopics] = useState<any[]>([])
   const [activity, setActivity] = useState<any[]>([])
-  const [scoreHistory, setScoreHistory] = useState<any[]>([])
   const [quizPoints, setQuizPoints] = useState<any[]>([])
   const [dueReviews, setDueReviews] = useState<any[]>([])
   const [insights, setInsights] = useState<any>(null)
@@ -77,11 +76,9 @@ const TrackProgressPage: React.FC<TrackProgressPageProps> = ({ onBackToMain }) =
       const scorePayload = scoresRes?.scores || {}
       if (Array.isArray(scorePayload)) {
         // Backward compatibility with old API shape: { scores: [...] }
-        setScoreHistory(scorePayload)
         setQuizPoints([])
       } else {
         // New API shape: { scores: { daily_scores: [...], quiz_points: [...] } }
-        setScoreHistory(scorePayload?.daily_scores || [])
         setQuizPoints(scorePayload?.quiz_points || [])
       }
       setDueReviews(reviewsRes?.due_reviews || [])
@@ -193,10 +190,10 @@ const TrackProgressPage: React.FC<TrackProgressPageProps> = ({ onBackToMain }) =
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FBFCFF] flex items-center justify-center">
+      <div className="min-h-screen bg-[#f8f4ef] flex items-center justify-center font-manrope">
         <div className="flex flex-col items-center space-y-4">
-          <Loader2 className="w-8 h-8 animate-spin text-[#4D69B1]" />
-          <p className="text-gray-600">Loading your progress...</p>
+          <Loader2 className="w-8 h-8 animate-spin text-book-leather" />
+          <p className="text-book-ink-light/70">Loading your progress...</p>
         </div>
       </div>
     )
@@ -205,62 +202,62 @@ const TrackProgressPage: React.FC<TrackProgressPageProps> = ({ onBackToMain }) =
   const s = stats || {}
 
   return (
-    <div className="min-h-screen bg-[#FBFCFF]">
+    <div className="min-h-screen bg-[#f8f4ef] font-manrope text-book-ink">
       {/* Header */}
-      <header className="bg-white/95 backdrop-blur-md border-b border-gray-200 sticky top-0 z-50 h-16">
+      <header className="bg-book-parchment/95 backdrop-blur-md border-b border-book-parchment-dark/40 sticky top-0 z-50 h-16">
         <div className="absolute left-6 top-1/2 transform -translate-y-1/2 flex items-center space-x-4">
-          <motion.button onClick={onBackToMain} className="flex items-center space-x-2 px-4 py-2 text-gray-600 hover:text-[#4D69B1] hover:bg-[#4D69B1]/10 rounded-lg transition-colors" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+          <motion.button onClick={onBackToMain} className="flex items-center space-x-2 px-4 py-2 text-book-ink-light/70 hover:text-book-leather hover:bg-book-gold/10 rounded-lg transition-colors" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
             <ArrowLeft className="w-4 h-4" />
             <span className="font-medium text-sm">{selectedLanguage === 'en' ? 'Back to Home' : 'گھر واپس جائیں'}</span>
           </motion.button>
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-lg flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-white" />
+            <div className="w-8 h-8 bg-gradient-to-r from-book-leather to-book-spine rounded-lg flex items-center justify-center border border-book-gold/20">
+              <BarChart3 className="w-5 h-5 text-book-gold" />
             </div>
-            <span className="text-xl font-bold text-[#272727]">{selectedLanguage === 'en' ? 'Track Progress' : 'پروگریس ٹریک کریں'}</span>
+            <span className="text-xl font-bold text-book-leather-dark">{selectedLanguage === 'en' ? 'Track Progress' : 'پروگریس ٹریک کریں'}</span>
           </div>
         </div>
         <div className="absolute right-6 top-1/2 transform -translate-y-1/2 flex items-center gap-4">
-          <div className="flex items-center space-x-2 bg-gray-100 rounded-lg p-1" title={selectedLanguage === 'en' ? 'Score chart uses last 7, 30, or 365 days' : 'سکور چارٹ: 7، 30، یا 365 دن'}>
+          <div className="flex items-center space-x-2 bg-book-parchment-dark/40 rounded-lg p-1 border border-book-parchment-dark/30" title={selectedLanguage === 'en' ? 'Score chart uses last 7, 30, or 365 days' : 'سکور چارٹ: 7، 30، یا 365 دن'}>
             {(['week', 'month', 'year'] as const).map((tf) => (
-              <button key={tf} onClick={() => setSelectedTimeframe(tf)} className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${selectedTimeframe === tf ? 'bg-white text-[#4D69B1] shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}>
+              <button key={tf} onClick={() => setSelectedTimeframe(tf)} className={`px-3 py-1 text-sm font-medium rounded-md transition-colors ${selectedTimeframe === tf ? 'bg-book-parchment text-book-leather shadow-sm' : 'text-book-ink-light/70 hover:text-book-ink'}`}>
                 {selectedLanguage === 'en' ? tf.charAt(0).toUpperCase() + tf.slice(1) : tf === 'week' ? 'ہفتہ' : tf === 'month' ? 'مہینہ' : 'سال'}
               </button>
             ))}
           </div>
-          <motion.button onClick={() => setSelectedLanguage(p => p === 'en' ? 'ur' : 'en')} className="flex items-center space-x-2 px-4 py-2 bg-[#4D69B1]/10 hover:bg-[#4D69B1]/20 rounded-lg transition-colors border border-[#4D69B1]/20" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-            <Activity className="w-4 h-4 text-[#4D69B1]" />
-            <span className="text-sm font-medium text-[#4D69B1]">{selectedLanguage === 'en' ? 'English' : 'اردو'}</span>
+          <motion.button onClick={() => setSelectedLanguage(p => p === 'en' ? 'ur' : 'en')} className="flex items-center space-x-2 px-4 py-2 bg-book-gold/10 hover:bg-book-gold/20 rounded-lg transition-colors border border-book-gold/30" whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+            <Activity className="w-4 h-4 text-book-leather" />
+            <span className="text-sm font-medium text-book-leather">{selectedLanguage === 'en' ? 'English' : 'اردو'}</span>
           </motion.button>
         </div>
       </header>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* XP & Level Banner */}
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6 bg-gradient-to-r from-[#4D69B1] to-[#3A5A9A] rounded-2xl p-6 text-white">
+        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6 bg-gradient-to-r from-book-leather to-book-spine rounded-2xl p-6 text-book-gold border border-book-gold/20">
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-2xl font-bold mb-1">{selectedLanguage === 'en' ? 'Welcome back!' : 'واپس آئیں!'}</h1>
-              <p className="text-white/80">{selectedLanguage === 'en' ? "Here's your learning progress" : 'آپ کی تعلیمی پیشرفت'}</p>
+              <p className="text-book-gold/80">{selectedLanguage === 'en' ? "Here's your learning progress" : 'آپ کی تعلیمی پیشرفت'}</p>
             </div>
             <div className="flex items-center space-x-6">
               <div className="text-center">
                 <div className="flex items-center space-x-2">
-                  <Zap className="w-5 h-5 text-yellow-300" />
+                  <Zap className="w-5 h-5 text-book-gold-light" />
                   <span className="text-2xl font-bold">{s.xp?.total || 0}</span>
                 </div>
-                <p className="text-xs text-white/70">XP</p>
+                <p className="text-xs text-book-gold/70">XP</p>
               </div>
               <div className="text-center">
-                <div className="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-xl font-bold">{s.xp?.level || 1}</div>
-                <p className="text-xs text-white/70 mt-1">Level</p>
+                <div className="w-12 h-12 rounded-full bg-book-gold/20 flex items-center justify-center text-xl font-bold border border-book-gold/30">{s.xp?.level || 1}</div>
+                <p className="text-xs text-book-gold/70 mt-1">Level</p>
               </div>
               <div className="text-center">
                 <div className="flex items-center space-x-1">
-                  <Flame className="w-5 h-5 text-orange-300" />
+                  <Flame className="w-5 h-5 text-book-gold-light" />
                   <span className="text-2xl font-bold">{s.streak_days || 0}</span>
                 </div>
-                <p className="text-xs text-white/70">{selectedLanguage === 'en' ? 'Day Streak' : 'دنوں کا سلسلہ'}</p>
+                <p className="text-xs text-book-gold/70">{selectedLanguage === 'en' ? 'Day Streak' : 'دنوں کا سلسلہ'}</p>
               </div>
             </div>
           </div>
@@ -274,12 +271,12 @@ const TrackProgressPage: React.FC<TrackProgressPageProps> = ({ onBackToMain }) =
             { icon: <Target className="w-6 h-6 text-yellow-600" />, value: `${s.average_score || 0}%`, label: selectedLanguage === 'en' ? 'Avg Score' : 'اوسط سکور', bg: 'bg-yellow-100' },
             { icon: <Award className="w-6 h-6 text-purple-600" />, value: `${s.topics_mastered || 0}/${s.total_topics || 0}`, label: selectedLanguage === 'en' ? 'Topics Mastered' : 'موضوعات', bg: 'bg-purple-100' },
           ].map((card, i) => (
-            <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 * i }} className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow">
+            <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 * i }} className="bg-book-parchment rounded-2xl shadow-sm border border-book-parchment-dark/50 p-6 hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between mb-2">
                 <div className={`w-12 h-12 ${card.bg} rounded-xl flex items-center justify-center`}>{card.icon}</div>
                 <div className="text-right">
-                  <p className="text-2xl font-bold text-[#272727]">{card.value}</p>
-                  <p className="text-sm text-gray-500">{card.label}</p>
+                  <p className="text-2xl font-bold text-book-leather-dark">{card.value}</p>
+                  <p className="text-sm text-book-ink-light/60">{card.label}</p>
                 </div>
               </div>
             </motion.div>

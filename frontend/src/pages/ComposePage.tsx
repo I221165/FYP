@@ -231,7 +231,7 @@ const ComposePage: React.FC<ComposePageProps> = ({ onBackToMain }) => {
       const docIds = uploadedDocs.map(doc => doc.name)
 
       const topicArg = mode === 'topic' ? customTopic.trim() : undefined
-      const quizData = await quizAPI.generateQuiz(username, docIds, mcqCount, includeShort, topicArg)
+      const quizData = await quizAPI.generateQuiz(username, docIds, mcqCount, includeShort, topicArg, selectedLanguage)
 
       if (quizData && quizData.quiz) {
         const generatedQuestions = quizData.quiz.map((q: any, index: number) => ({

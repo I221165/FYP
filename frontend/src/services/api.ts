@@ -30,10 +30,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Token expired or invalid
       localStorage.removeItem('token')
       localStorage.removeItem('username')
-      window.location.href = '/login'
     }
     return Promise.reject(error)
   }
@@ -144,13 +142,26 @@ export const pdfAPI = {
 // ==================== CHATBOT APIs ====================
 
 export const chatAPI = {
-  // Query PDF with a question
-  queryPDF: async (username: string, question: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post('/chat/query', {
+  queryPublic: async (question: string, responseLanguage?: 'en' | 'ur') => {
+    const body: Record<string, unknown> = { question }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post('/chat/query-public', body)
+    return response.data
+  },
+
+  queryPDF: async (
+    username: string,
+    question: string,
+    includeAudio: boolean = false,
+    responseLanguage?: 'en' | 'ur',
+  ) => {
+    const body: Record<string, unknown> = {
       username,
       question,
       include_audio: includeAudio,
-    })
+    }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post('/chat/query', body)
     return response.data
   },
 
@@ -231,11 +242,18 @@ export const chatAPI = {
   },
 
   // Send message to specific session
-  sendMessageToSession: async (sessionId: string, message: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, {
+  sendMessageToSession: async (
+    sessionId: string,
+    message: string,
+    includeAudio: boolean = false,
+    responseLanguage?: 'en' | 'ur',
+  ) => {
+    const body: Record<string, unknown> = {
       message,
       include_audio: includeAudio,
-    })
+    }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, body)
     return response.data
   },
 
@@ -358,6 +376,7 @@ export const quizAPI = {
     mcqCount: number,
     includeShort: boolean,
     customTopic?: string,
+    language?: 'en' | 'ur',
   ): Promise<any> => {
     const body: Record<string, unknown> = {
       username,
@@ -368,6 +387,7 @@ export const quizAPI = {
     if (customTopic && customTopic.trim()) {
       body.custom_topic = customTopic.trim()
     }
+    if (language) body.language = language
     const response = await apiClient.post('/quiz/generate', body)
     return response.data
   },

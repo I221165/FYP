@@ -45,13 +45,23 @@ async def generate_quiz(request: Request, current_user: str = Depends(get_curren
     include_short = bool(data.get('include_short', False))
     raw_topic = data.get('custom_topic')
     custom_topic = (str(raw_topic).strip() if raw_topic is not None else '') or None
+    raw_lang = data.get('language') or data.get('response_language') or 'en'
+    language = str(raw_lang).strip().lower() if raw_lang is not None else 'en'
+    if language not in ('en', 'ur'):
+        language = 'en'
+
+    # Auto-detect: if the custom topic is written in Urdu, force Urdu output
+    if custom_topic:
+        from services.retrieval_service import is_urdu_dominant
+        if is_urdu_dominant(custom_topic):
+            language = 'ur'
 
     if current_user != username:
         raise HTTPException(status_code=403, detail='Unauthorized access')
 
     try:
         result = await quiz_service.generate_quiz(
-            username, doc_ids, mcq_count, include_short, custom_topic=custom_topic
+            username, doc_ids, mcq_count, include_short, custom_topic=custom_topic, language=language
         )
         return result
     except ValueError as exc:

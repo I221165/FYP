@@ -469,7 +469,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
 
     try {
       // Send message (audio generated on-demand when user clicks speaker)
-      const response = await chatAPI.sendMessageToSession(activeSessionId, question, false) // Don't generate audio upfront
+      const response = await chatAPI.sendMessageToSession(activeSessionId, question, false, selectedLanguage)
       
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
@@ -837,7 +837,7 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
                         />
 
                         {!message.isUser && message.citations && message.citations.length > 0 && (
-                          <CitationBlock citations={message.citations} />
+                          <CitationBlock citations={message.citations} locale={message.language === 'ur' ? 'ur' : 'en'} />
                         )}
                         
                         <div className="flex items-center space-x-2 mt-2">
