@@ -84,7 +84,16 @@ def augment_question_with_context(question: str, session_context: list) -> str:
 # Core retrieval
 # ──────────────────────────────────────────────
 
-def query_chunks(username: str, question: str, n_results: int = 12, top_k: int = 4, active_doc_id: str = None) -> RetrievalResult:
+from typing import Union, List
+
+def query_chunks(
+    username: str,
+    question: str,
+    n_results: int = 12,
+    top_k: int = 4,
+    active_doc_id: Union[str, List[str]] = None,
+    strict_private_only: bool = False
+) -> RetrievalResult:
     """
     1. Plan scope (private/global)
     2. Retrieve raw chunks
@@ -101,15 +110,25 @@ def query_chunks(username: str, question: str, n_results: int = 12, top_k: int =
     if scope_plan.use_private:
         try:
             collection = db_manager.get_user_collection(username)
-            results = collection.query(
-                query_embeddings=query_embeddings,
-                n_results=n_results,
-                include=['metadatas', 'distances', 'documents'],
-            )
+            query_kwargs = {
+                "query_embeddings": query_embeddings,
+                "n_results": n_results,
+                "include": ['metadatas', 'distances', 'documents']
+            }
+            if scope_plan.selected_doc_ids:
+                if len(scope_plan.selected_doc_ids) == 1:
+                    query_kwargs["where"] = {"filename": scope_plan.selected_doc_ids[0]}
+                else:
+                    query_kwargs["where"] = {"filename": {"$in": scope_plan.selected_doc_ids}}
+
+            results = collection.query(**query_kwargs)
+            
             if results and results['documents'] and results['documents'][0]:
                 for i in range(len(results['documents'][0])):
                     meta = results['metadatas'][0][i]
-                    if scope_plan.active_doc_id and meta.get('filename') != scope_plan.active_doc_id:
+                    filename = meta.get('filename')
+                    
+                    if scope_plan.selected_doc_ids and filename not in scope_plan.selected_doc_ids:
                         continue
                     
                     chunk = RetrievedChunk(
@@ -125,7 +144,11 @@ def query_chunks(username: str, question: str, n_results: int = 12, top_k: int =
             pass
 
     # 2. Global Retrieval Fallback/Addition
-    if scope_plan.use_global and (not candidates or scope_plan.fallback_allowed):
+    if (
+        not strict_private_only
+        and scope_plan.use_global
+        and (not candidates or scope_plan.fallback_allowed)
+    ):
         try:
             global_collection = db_manager.get_global_collection()
             g_results = global_collection.query(

@@ -59,6 +59,9 @@ lerna-debug.log*
 users/
 backend/users/
 
+# Global corpus PDFs (large; copy locally or use sync-global — do not commit binaries)
+backend/global_corpus/*.pdf
+
 # ChromaDB local persistence folders (commonly created under user dirs)
 **/chroma_db/
 **/chroma_db/**
@@ -97,10 +100,17 @@ Thumbs.db
 *.7z
 *.rar
 
-# Office exports (optional)
-*.pptx
-*.docx
-*.pdf
+# Fonts for PDF export (Urdu rendering requires NotoNaskhArabic)
+# Keep tracked — they are small and essential for Urdu PDF output
+!backend/fonts/*.ttf
+!backend/fonts/*.otf
 
+# Stray npm in backend root (deps belong in frontend/)
+backend/package.json
+backend/package-lock.json
+backend/node_modules/
+
+# Cursor / local IDE
+.cursor/
 
 testing_doc.txt

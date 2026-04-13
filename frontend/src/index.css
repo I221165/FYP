@@ -15,6 +15,10 @@
   html {
     scroll-behavior: smooth;
   }
+
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  }
 }
 
 @layer components {
@@ -45,32 +49,54 @@
   .btn-secondary {
     @apply bg-white hover:bg-gray-50 text-gray-900 px-6 py-3 rounded-lg font-medium transition-colors duration-200 border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2;
   }
+
+  .glass-depth {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(40px);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4) inset;
+  }
+
+  .torn-edge {
+    clip-path: polygon(0% 0%, 5% 2%, 10% 0%, 15% 3%, 20% 0%, 25% 2%, 30% 0%, 35% 3%, 40% 0%, 45% 2%, 50% 0%, 55% 3%, 60% 0%, 65% 2%, 70% 0%, 75% 3%, 80% 0%, 85% 2%, 90% 0%, 95% 3%, 100% 0%, 100% 100%, 0% 100%);
+  }
+
+  .urdu-flow {
+    font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Arabic', 'Scheherazade New', serif;
+    line-height: 2;
+    letter-spacing: 0;
+    text-wrap: pretty;
+  }
+
+  .ink-reveal {
+    mask-image: linear-gradient(to right, transparent 0%, #000 16%, #000 100%);
+  }
 }
 
-/* Custom scrollbar */
+/* Scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
+  width: 6px;
 }
-
 ::-webkit-scrollbar-track {
-  @apply bg-gray-100;
+  @apply bg-transparent;
 }
-
 ::-webkit-scrollbar-thumb {
   @apply bg-gray-300 rounded-full;
 }
-
 ::-webkit-scrollbar-thumb:hover {
   @apply bg-gray-400;
 }
 
-/* Loading animation */
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
-.animate-spin {
-  animation: spin 1s linear infinite;
+/* Mobile responsiveness for book layout */
+@media (max-width: 768px) {
+  .ml-64 {
+    margin-left: 0 !important;
+  }
 }

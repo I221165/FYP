@@ -20,21 +20,35 @@ from schemas.retrieval import QueryScopePlan
 # Query Scope Planning
 # ──────────────────────────────────────────────
 
-def plan_query_scope(username: str, active_doc_id: str = None) -> QueryScopePlan:
+from typing import Union, List
+
+def plan_query_scope(username: str, active_doc_id: Union[str, List[str]] = None) -> QueryScopePlan:
     """
     Determine whether to search private user docs, global corpus, or both.
     Deterministic planning based on inputs.
     """
-    if active_doc_id:
-        return QueryScopePlan(
-            mode="private",
-            use_private=True,
-            use_global=False,
-            active_doc_id=active_doc_id,
-            fallback_allowed=False,
-            reason="Active document explicitly specified."
-        )
+    if active_doc_id is not None:
+        doc_list = active_doc_id if isinstance(active_doc_id, list) else [active_doc_id]
+        if doc_list:
+            return QueryScopePlan(
+                mode="private_and_global",
+                use_private=True,
+                use_global=True,
+                selected_doc_ids=doc_list,
+                fallback_allowed=True,
+                reason="Searching explicitly attached session documents and falling back to global corpus."
+            )
+        else:
+            return QueryScopePlan(
+                mode="global_only",
+                use_private=False,
+                use_global=True,
+                selected_doc_ids=[],
+                fallback_allowed=False,
+                reason="Explicitly empty document list provided. Searching only global corpus to enforce isolation."
+            )
     
+    # Legacy generic chat where session state is entirely absent.
     return QueryScopePlan(
         mode="hybrid",
         use_private=True,
@@ -60,7 +74,7 @@ def get_user_files(username: str) -> list:
 # Write / index
 # ──────────────────────────────────────────────
 
-def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: list, embeddings: list = None) -> None:
+def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: list, embeddings: list = None, chunk_pages: list = None) -> None:
     """
     Persist a processed PDF to the user's corpus:
       1. Stores text *chunks* in ChromaDB with *metadata* (and explicit *embeddings*).
@@ -72,8 +86,9 @@ def add_file_to_corpus(username: str, filename: str, metadata: dict, chunks: lis
         metadata: Dict with upload_time, page_count, local_path, username.
         chunks:   List of text chunk strings from ingestion_service.
         embeddings: List of explicit embedding vectors for the chunks.
+        chunk_pages: Per-chunk starting page numbers (same length as chunks).
     """
-    db_manager.add_file_to_collection(username, filename, metadata, chunks, embeddings)
+    db_manager.add_file_to_collection(username, filename, metadata, chunks, embeddings, chunk_pages=chunk_pages)
 
 
 # ──────────────────────────────────────────────

@@ -13,7 +13,7 @@ from pymongo import MongoClient
 # JWT Configuration
 JWT_SECRET = os.getenv('JWT_SECRET', 'your-secret-key-change-in-production')
 JWT_ALGORITHM = 'HS256'
-JWT_EXPIRATION_MINUTES = 5
+JWT_EXPIRATION_MINUTES = 15
 
 # MongoDB Configuration
 MONGO_URI = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
@@ -28,9 +28,9 @@ try:
     users_collection = db['FYP']
     # Test the connection
     mongo_client.admin.command('ping')
-    print("✅ MongoDB connected successfully!")
+    print("[OK] MongoDB connected successfully!")
 except Exception as e:
-    print(f"❌ MongoDB connection failed: {e}")
+    print(f"[ERROR] MongoDB connection failed: {e}")
     mongo_client = None
     db = None
     users_collection = None

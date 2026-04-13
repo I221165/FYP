@@ -30,10 +30,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      // Token expired or invalid
       localStorage.removeItem('token')
       localStorage.removeItem('username')
-      window.location.href = '/login'
     }
     return Promise.reject(error)
   }
@@ -144,13 +142,26 @@ export const pdfAPI = {
 // ==================== CHATBOT APIs ====================
 
 export const chatAPI = {
-  // Query PDF with a question
-  queryPDF: async (username: string, question: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post('/chat/query', {
+  queryPublic: async (question: string, responseLanguage?: 'en' | 'ur') => {
+    const body: Record<string, unknown> = { question }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post('/chat/query-public', body)
+    return response.data
+  },
+
+  queryPDF: async (
+    username: string,
+    question: string,
+    includeAudio: boolean = false,
+    responseLanguage?: 'en' | 'ur',
+  ) => {
+    const body: Record<string, unknown> = {
       username,
       question,
       include_audio: includeAudio,
-    })
+    }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post('/chat/query', body)
     return response.data
   },
 
@@ -183,7 +194,6 @@ export const chatAPI = {
 
   // ==================== CHAT SESSION APIs ====================
 
-  // Create new chat session
   createChatSession: async (sessionName: string) => {
     const response = await apiClient.post('/chat/chat-sessions', {
       session_name: sessionName,
@@ -194,7 +204,7 @@ export const chatAPI = {
   // Get all chat sessions
   getChatSessions: async () => {
     const response = await apiClient.get('/chat/chat-sessions')
-    return response.data
+    return response.data.sessions || []
   },
 
   // Get specific chat session
@@ -217,12 +227,33 @@ export const chatAPI = {
     return response.data
   },
 
+  // Attach docs to session
+  attachDocsToSession: async (sessionId: string, docs: string[]) => {
+    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/attach-docs`, {
+      docs,
+    })
+    return response.data
+  },
+
+  // Detach doc from session
+  detachDocFromSession: async (sessionId: string, filename: string) => {
+    const response = await apiClient.delete(`/chat/chat-sessions/${sessionId}/docs/${encodeURIComponent(filename)}`)
+    return response.data
+  },
+
   // Send message to specific session
-  sendMessageToSession: async (sessionId: string, message: string, includeAudio: boolean = false) => {
-    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, {
+  sendMessageToSession: async (
+    sessionId: string,
+    message: string,
+    includeAudio: boolean = false,
+    responseLanguage?: 'en' | 'ur',
+  ) => {
+    const body: Record<string, unknown> = {
       message,
       include_audio: includeAudio,
-    })
+    }
+    if (responseLanguage) body.response_language = responseLanguage
+    const response = await apiClient.post(`/chat/chat-sessions/${sessionId}/messages`, body)
     return response.data
   },
 
@@ -230,6 +261,146 @@ export const chatAPI = {
   getSessionMessages: async (sessionId: string, limit?: number) => {
     const params = limit ? { limit } : {}
     const response = await apiClient.get(`/chat/chat-sessions/${sessionId}/messages`, { params })
+    return response.data
+  },
+
+  exportSessionPdf: async (sessionId: string): Promise<Blob> => {
+    const response = await apiClient.get(
+      `/chat/chat-sessions/${encodeURIComponent(sessionId)}/export-pdf`,
+      { responseType: 'blob' },
+    )
+    return response.data as Blob
+  },
+}
+
+// ==================== QUIZ APIs ====================
+
+// ==================== PROGRESS APIs ====================
+
+export const progressAPI = {
+  getStats: async (username: string) => {
+    const response = await apiClient.get(`/progress/stats/${username}`)
+    return response.data
+  },
+
+  getTopics: async (username: string) => {
+    const response = await apiClient.get(`/progress/topics/${username}`)
+    return response.data
+  },
+
+  getActivity: async (username: string, limit: number = 20) => {
+    const response = await apiClient.get(`/progress/activity/${username}`, { params: { limit } })
+    return response.data
+  },
+
+  getScoreHistory: async (username: string, days: number = 30) => {
+    const response = await apiClient.get(`/progress/score-history/${username}`, { params: { days } })
+    return response.data
+  },
+
+  getQuizHistory: async (username: string, limit: number = 20) => {
+    const response = await apiClient.get(`/progress/quiz-history/${username}`, { params: { limit } })
+    return response.data
+  },
+
+  getDueReviews: async (username: string) => {
+    const response = await apiClient.get(`/progress/due-reviews/${username}`)
+    return response.data
+  },
+
+  getInsights: async (username: string) => {
+    const response = await apiClient.get(`/progress/insights/${username}`)
+    return response.data
+  },
+
+  getTopicGraph: async (username: string) => {
+    const response = await apiClient.get(`/progress/topic-graph/${username}`)
+    return response.data
+  },
+
+  refreshTopicGraph: async (username: string) => {
+    const response = await apiClient.post(`/progress/topic-graph/${username}/refresh`)
+    return response.data
+  },
+
+  getBadges: async (username: string) => {
+    const response = await apiClient.get(`/progress/badges/${username}`)
+    return response.data
+  },
+
+  getProfile: async (username: string) => {
+    const response = await apiClient.get(`/progress/profile/${username}`)
+    return response.data
+  },
+}
+
+export const quizAPI = {
+  submitQuiz: async (payload: {
+    username: string
+    source_documents: string[]
+    language: string
+    started_at: string
+    completed_at: string
+    questions: any[]
+    custom_topic?: string
+  }) => {
+    const response = await apiClient.post('/quiz/submit', payload)
+    return response.data
+  },
+
+  /** PDF of a saved quiz (questions + answer key). */
+  downloadQuizPdf: async (quizId: string): Promise<Blob> => {
+    const response = await apiClient.get(`/quiz/export/${encodeURIComponent(quizId)}`, {
+      responseType: 'blob',
+    })
+    return response.data as Blob
+  },
+
+  /** PDF for the current on-screen quiz (before or after submit). */
+  downloadQuizPreview: async (payload: {
+    username: string
+    title?: string
+    subtitle?: string
+    include_answer_key?: boolean
+    questions: any[]
+  }): Promise<Blob> => {
+    const response = await apiClient.post('/quiz/export-preview', payload, {
+      responseType: 'blob',
+    })
+    return response.data as Blob
+  },
+
+  generateQuiz: async (
+    username: string,
+    docIds: string[],
+    mcqCount: number,
+    includeShort: boolean,
+    customTopic?: string,
+    language?: 'en' | 'ur',
+  ): Promise<any> => {
+    const body: Record<string, unknown> = {
+      username,
+      doc_ids: docIds,
+      mcq_count: mcqCount,
+      include_short: includeShort,
+    }
+    if (customTopic && customTopic.trim()) {
+      body.custom_topic = customTopic.trim()
+    }
+    if (language) body.language = language
+    const response = await apiClient.post('/quiz/generate', body)
+    return response.data
+  },
+}
+
+export const pdfStatusAPI = {
+  getIngestionStatus: async (username: string, filename: string) => {
+    const response = await apiClient.get(`/pdfs/status/${username}/${encodeURIComponent(filename)}`)
+    return response.data
+  },
+
+  syncGlobalCorpus: async () => {
+    const response = await apiClient.post('/pdfs/sync-global')
     return response.data
   },
 }

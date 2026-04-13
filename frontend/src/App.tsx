@@ -1,181 +1,76 @@
-import React, { useState, useEffect } from 'react'
-import LoginPage from './pages/LoginPage'
-import MainPage from './pages/MainPage'
-import ChatPage from './pages/ChatPage'
-import ComposePage from './pages/ComposePage'
+import { BrowserRouter, Routes, Route, useLocation, useNavigate } from 'react-router-dom'
+import { AuthProvider } from './contexts/AuthContext'
+import LoginModal from './components/LoginModal'
+import ProtectedRoute from './components/ProtectedRoute'
+import SideNav from './components/SideNav'
+import LandingPage from './pages/LandingPage'
+import BookChatPage from './pages/BookChatPage'
+import BookQuizPage from './pages/BookQuizPage'
 import TrackProgressPage from './pages/TrackProgressPage'
 import ProfilePage from './pages/ProfilePage'
 import SettingsPage from './pages/SettingsPage'
-import LearnMorePage from './pages/LearnMorePage'
-import { authAPI } from './services/api'
+import LoginPage from './pages/LoginPage'
 
-function App() {
-  const [currentPage, setCurrentPage] = useState<'login' | 'main' | 'chat' | 'compose' | 'track' | 'profile' | 'settings' | 'change-password' | 'learn-more'>('login')
-  const [isTutorialMode, setIsTutorialMode] = useState(false)
-  const [username, setUsername] = useState('')
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
+function WithSideNav({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex h-screen overflow-hidden bg-[#f8f4ef]">
+      <SideNav />
+      <main className="ml-64 flex-1 overflow-y-auto">{children}</main>
+    </div>
+  )
+}
 
-  // Check for existing authentication on app load
-  useEffect(() => {
-    const checkAuth = async () => {
-      const token = localStorage.getItem('token')
-      const storedUsername = localStorage.getItem('username')
-      
-      if (token && storedUsername) {
-        try {
-          // Verify token is still valid
-          await authAPI.verifyToken()
-          setUsername(storedUsername)
-          setIsAuthenticated(true)
-          setCurrentPage('main')
-        } catch (error) {
-          // Token is invalid, clear storage
-          localStorage.removeItem('token')
-          localStorage.removeItem('username')
-          setIsAuthenticated(false)
-          setCurrentPage('login')
-        }
-      }
-    }
-    
-    checkAuth()
-  }, [])
+function AppRoutes() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const isLanding = location.pathname === '/'
+  const isLogin = location.pathname === '/login'
+  const goBack = () => navigate(-1)
 
-  const handleLoginSuccess = () => {
-    const storedUsername = localStorage.getItem('username')
-    if (storedUsername) {
-      setUsername(storedUsername)
-      setIsAuthenticated(true)
-    }
-    setCurrentPage('main')
-  }
-
-  const handleSignupSuccess = () => {
-    setCurrentPage('login')
-  }
-
-  const handleStartChatting = () => {
-    setCurrentPage('chat')
-  }
-
-  const handleStartComposing = () => {
-    setCurrentPage('compose')
-  }
-
-  const handleTrackProgress = () => {
-    setCurrentPage('track')
-  }
-
-  const handleGetStarted = () => {
-    console.log('Get Started button clicked!')
-    // Check if tutorial was completed before
-    const tutorialCompleted = localStorage.getItem('tutorialCompleted')
-    if (tutorialCompleted) {
-      setCurrentPage('chat')
-      setIsTutorialMode(false)
-    } else {
-      console.log('Setting tutorial mode to true')
-      setIsTutorialMode(true)
-      setCurrentPage('chat')
-    }
-  }
-
-  const handleStartJourney = () => {
-    console.log('Start Your Journey button clicked!')
-    // Always show tutorial regardless of completion status
-    console.log('Always showing tutorial for Start Your Journey')
-    // Clear tutorial completion to force tutorial display
-    localStorage.removeItem('tutorialCompleted')
-    setIsTutorialMode(true)
-    setCurrentPage('chat')
-  }
-
-  const handleBackToMain = () => {
-    setCurrentPage('main')
-    setIsTutorialMode(false)
-  }
-
-  const handleProfile = () => {
-    setCurrentPage('profile')
-  }
-
-  const handleSettings = () => {
-    setCurrentPage('settings')
-  }
-
-  const handleChangePassword = () => {
-    setCurrentPage('change-password')
-  }
-
-  const handleLogout = async () => {
-    try {
-      // Call backend logout endpoint
-      await authAPI.logout()
-    } catch (error) {
-      console.error('Logout error:', error)
-    }
-    
-    // Clear all stored data
-    localStorage.removeItem('token')
-    localStorage.removeItem('username')
-    localStorage.removeItem('tutorialCompleted')
-    
-    // Reset state
-    setUsername('')
-    setIsAuthenticated(false)
-    setCurrentPage('login')
-    setIsTutorialMode(false)
-  }
-
-  const handleLearnMore = () => {
-    setCurrentPage('learn-more')
+  if (isLanding || isLogin) {
+    return (
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route path="/login" element={
+          <LoginPage onLoginSuccess={() => navigate('/')} onSignupSuccess={() => {}} />
+        } />
+      </Routes>
+    )
   }
 
   return (
-    <div className="min-h-screen bg-white">
-      {currentPage === 'login' ? (
-        <LoginPage 
-          onLoginSuccess={handleLoginSuccess}
-          onSignupSuccess={handleSignupSuccess}
-        />
-      ) : currentPage === 'chat' ? (
-        <ChatPage 
-          onBackToMain={handleBackToMain} 
-          isTutorialMode={isTutorialMode}
-        />
-      ) : currentPage === 'compose' ? (
-        <ComposePage onBackToMain={handleBackToMain} />
-      ) : currentPage === 'track' ? (
-        <TrackProgressPage onBackToMain={handleBackToMain} />
-      ) : currentPage === 'profile' ? (
-        <ProfilePage onBackToMain={handleBackToMain} />
-      ) : currentPage === 'settings' ? (
-        <SettingsPage 
-          onBackToMain={handleBackToMain} 
-          onChangePassword={handleChangePassword}
-        />
-      ) : currentPage === 'change-password' ? (
-        <LoginPage 
-          onLoginSuccess={handleBackToMain}
-          onSignupSuccess={handleSignupSuccess}
-          initialMode="change-password"
-        />
-      ) : currentPage === 'learn-more' ? (
-        <LearnMorePage onBackToMain={handleBackToMain} />
-      ) : (
-        <MainPage 
-          onStartChatting={handleStartChatting}
-          onStartComposing={handleStartComposing}
-          onTrackProgress={handleTrackProgress}
-          onGetStarted={handleGetStarted}
-          onStartJourney={handleStartJourney}
-          onLearnMore={handleLearnMore}
-          onProfile={handleProfile}
-          onSettings={handleSettings}
-          onLogout={handleLogout}
-        />
-      )}
-    </div>
+    <Routes>
+      <Route path="/chat" element={<BookChatPage />} />
+      <Route path="/quiz" element={
+        <ProtectedRoute><BookQuizPage /></ProtectedRoute>
+      } />
+      <Route path="/progress" element={
+        <ProtectedRoute>
+          <WithSideNav><TrackProgressPage onBackToMain={goBack} /></WithSideNav>
+        </ProtectedRoute>
+      } />
+      <Route path="/profile" element={
+        <ProtectedRoute>
+          <WithSideNav><ProfilePage onBackToMain={goBack} /></WithSideNav>
+        </ProtectedRoute>
+      } />
+      <Route path="/settings" element={
+        <ProtectedRoute>
+          <WithSideNav><SettingsPage onBackToMain={goBack} onChangePassword={() => {}} /></WithSideNav>
+        </ProtectedRoute>
+      } />
+    </Routes>
+  )
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <LoginModal />
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
   )
 }
 
