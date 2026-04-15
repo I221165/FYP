@@ -1,0 +1,10 @@
+__pycache__
+*.pyc
+.env
+.git
+.gitignore
+users/
+chroma_data/
+*.egg-info
+.pytest_cache
+node_modules

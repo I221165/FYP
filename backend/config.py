@@ -19,14 +19,17 @@ class Config:
     USER_DATA_FILE = 'user_collections.json'
     CONVERSATION_HISTORY_FILE = 'conversation_history.json'
     
-    # CORS Settings
-    CORS_ORIGINS = ["http://localhost:5173"]
-    CORS_METHODS = ["GET", "POST", "OPTIONS"]
+    # CORS Settings — allow Vercel frontend + localhost in dev
+    CORS_ORIGINS = os.getenv(
+        'CORS_ORIGINS',
+        'http://localhost:5173,http://localhost:3000'
+    ).split(',')
+    CORS_METHODS = ["GET", "POST", "OPTIONS", "DELETE", "PUT"]
     CORS_HEADERS = ["Content-Type", "Authorization"]
     
     # Server Settings
-    PORT = 5050
-    DEBUG = True
+    PORT = int(os.getenv('PORT', 5050))
+    DEBUG = os.getenv('DEBUG', 'false').lower() == 'true'
 
 # Create base directories
 os.makedirs(Config.BASE_USER_DIR, exist_ok=True) 
