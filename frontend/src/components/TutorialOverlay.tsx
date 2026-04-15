@@ -152,18 +152,17 @@ const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
         pointerEvents: 'none'
       })
 
-      // Add a more noticeable bounce animation to the target element
-      targetElement.style.transition = 'all 0.3s ease'
-      targetElement.style.transform = 'scale(1.08)'
-      targetElement.style.boxShadow = '0 0 20px rgba(77, 105, 177, 0.4)'
-      targetElement.style.zIndex = '1002'
+      const el = targetElement as HTMLElement
+      el.style.transition = 'all 0.3s ease'
+      el.style.transform = 'scale(1.08)'
+      el.style.boxShadow = '0 0 20px rgba(77, 105, 177, 0.4)'
+      el.style.zIndex = '1002'
       
       return () => {
-        // Clean up animation when component unmounts
-        if (targetElement) {
-          targetElement.style.transform = 'scale(1)'
-          targetElement.style.boxShadow = ''
-          targetElement.style.zIndex = ''
+        if (el) {
+          el.style.transform = 'scale(1)'
+          el.style.boxShadow = ''
+          el.style.zIndex = ''
         }
       }
     }
@@ -185,7 +184,7 @@ const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
     }
   }
 
-  const getTooltipPosition = () => {
+  const getTooltipPosition = (): React.CSSProperties => {
     if (!currentStepData) return {}
     
     const targetElement = document.querySelector(`[data-tutorial="${currentStepData.targetElement}"]`)
@@ -227,7 +226,7 @@ const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
     finalLeft = Math.max(20, Math.min(finalLeft, windowWidth - tooltipWidth - 20))
 
     return {
-      position: 'absolute',
+      position: 'absolute' as const,
       top: `${finalTop}px`,
       left: `${finalLeft}px`,
       zIndex: 1001
@@ -288,9 +287,10 @@ const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
             if (!targetElement) return null
             
             const rect = targetElement.getBoundingClientRect()
+            const pos = getTooltipPosition()
             const tooltipRect = {
-              top: parseInt(getTooltipPosition().top || '0'),
-              left: parseInt(getTooltipPosition().left || '0'),
+              top: parseInt(String(pos.top || '0')),
+              left: parseInt(String(pos.left || '0')),
               width: Math.min(384, window.innerWidth - 40),
               height: 320
             }
