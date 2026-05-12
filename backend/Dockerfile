@@ -17,6 +17,6 @@ COPY . .
 # Create required directories
 RUN mkdir -p users fonts
 
-EXPOSE 5050
+EXPOSE ${PORT:-5050}
 
-CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "5050"]
+CMD uvicorn server:app --host 0.0.0.0 --port ${PORT:-5050}
