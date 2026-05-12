@@ -318,7 +318,11 @@ def build_prompt(
         f"Language: {language_directive}\n"
         f"{style_block}\n"
         f"Please provide a clear and accurate answer based on the PDF content provided. "
-        f"Use the conversation history as context to understand references to previous questions or topics."
+        f"The conversation history may contain messages in both English and Urdu — "
+        f"treat them as a single continuous conversation. When the user refers to "
+        f"something discussed earlier (with pronouns like 'it', 'this', 'اس', 'یہ', 'وہ' etc.), "
+        f"resolve the reference from the full conversation history regardless of which language "
+        f"the earlier message was in."
     )
 
 
@@ -512,6 +516,7 @@ def generate_answer(
 
     return grounded_answer.model_dump() | {
         "answer": answer,
+        "answer_language": "ur" if is_urdu else "en",
         "metadata": best_chunk.metadata,
         "relevance_score": best_chunk.rerank_score if best_chunk.rerank_score is not None else best_chunk.vector_score,
         "source_documents_used": source_documents_used,

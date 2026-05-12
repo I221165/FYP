@@ -3,7 +3,8 @@ import base64
 import scipy.io.wavfile as wav
 import numpy as np
 import hashlib
-from typing import Optional, Dict
+import re
+from typing import Optional, Dict, Tuple
 from tts_engine import BilingualTTSEngine
 from chatbot import ChatbotProcessor
 
@@ -14,6 +15,7 @@ _tts_engine: Optional[BilingualTTSEngine] = None
 # Key: hash(text + language), Value: cached audio result
 _tts_cache: Dict[str, dict] = {}
 MAX_CACHE_SIZE = 100  # Maximum number of cached audio files
+_URDU_CHAR_RE = re.compile(r'[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]')
 
 def get_tts_engine() -> BilingualTTSEngine:
     """Get or initialize TTS engine singleton"""
@@ -51,6 +53,27 @@ def _truncate_for_tts(text: str, limit: int = TTS_MAX_CHARS) -> str:
     return candidate.rstrip() + ' …'
 
 
+def _normalize_tts_text(text: str, language: str) -> Tuple[str, str]:
+    """
+    Clean markdown/noise that often breaks TTS models on mixed responses.
+    """
+    t = text.strip()
+    # Remove markdown/code wrappers and URLs
+    t = re.sub(r"```[\s\S]*?```", " ", t)
+    t = re.sub(r"`([^`]*)`", r"\1", t)
+    t = re.sub(r"https?://\S+", " ", t)
+    t = re.sub(r"\[[^\]]*\]\([^)]+\)", " ", t)
+    t = re.sub(r"[*#>|~_]", " ", t)
+    # Remove most control symbols / emoji-like characters
+    t = re.sub(r"[^\w\s\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF.,،؛:;!?؟()\-+/=%]", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
+
+    # If caller requested Urdu but cleaned text has no Urdu letters, use English.
+    if language == "ur" and not _URDU_CHAR_RE.search(t):
+        return t, "en"
+    return t, language
+
+
 def text_to_speech(text: str, language: Optional[str] = None) -> dict:
     """
     Convert text to speech audio with caching.
@@ -73,8 +96,9 @@ def text_to_speech(text: str, language: Optional[str] = None) -> dict:
     if language not in ['ur', 'en']:
         raise ValueError("Language must be 'ur' or 'en'")
     
-    # Truncate to keep CPU synthesis fast
-    tts_text = _truncate_for_tts(text)
+    # Normalize + truncate to keep synthesis robust and fast
+    normalized, language = _normalize_tts_text(text, language)
+    tts_text = _truncate_for_tts(normalized)
     
     # Check cache first
     cache_key = _get_cache_key(tts_text, language)
@@ -85,7 +109,29 @@ def text_to_speech(text: str, language: Optional[str] = None) -> dict:
     print(f"Generating audio ({len(tts_text)} chars, {language}): {tts_text[:60]}...")
     
     engine = get_tts_engine()
-    sample_rate, waveform = engine.synthesize(tts_text, language)
+    try:
+        sample_rate, waveform = engine.synthesize(tts_text, language)
+    except Exception as exc:
+        # Urdu model can fail on very mixed script/symbol-heavy chunks.
+        if language == 'ur':
+            print(f"[tts_service] Urdu synth failed; retrying with stricter cleanup: {exc}")
+            strict = re.sub(
+                r"[^\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFFA-Za-z0-9\s.,،؛:;!?؟()\-+/=%]",
+                " ",
+                tts_text,
+            )
+            strict = re.sub(r"\s+", " ", strict).strip()
+            if strict:
+                try:
+                    sample_rate, waveform = engine.synthesize(strict, 'ur')
+                except Exception as ur_exc:
+                    print(f"[tts_service] Urdu retry failed; falling back to English model: {ur_exc}")
+                    sample_rate, waveform = engine.synthesize(strict, 'en')
+                    language = 'en'
+            else:
+                raise
+        else:
+            raise
     
     # Convert to WAV format in memory
     wav_buffer = io.BytesIO()

@@ -371,7 +371,7 @@ async def send_message_to_session(
         for key in ['source_origin', 'used_private_docs', 'used_global_corpus', 
                    'not_found_in_user_docs', 'supporting_chunk_ids', 
                    'active_source_name', 'confidence', 'source_documents_used',
-                   'citations']:
+                   'citations', 'answer_language']:
             if key in result:
                 response_data[key] = result[key]
         response_data['session_attached_docs'] = resolved_attached_docs

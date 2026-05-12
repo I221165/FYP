@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { motion, AnimatePresence } from 'framer-motion'
+import { Menu, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 
 interface NavItem {
@@ -21,6 +22,11 @@ const SideNav: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const { isAuthenticated, username, showLoginModal, logout } = useAuth()
+  const [mobileOpen, setMobileOpen] = useState(false)
+
+  useEffect(() => {
+    setMobileOpen(false)
+  }, [location.pathname])
 
   const handleNav = (item: NavItem) => {
     if (item.path === '#') return
@@ -31,17 +37,8 @@ const SideNav: React.FC = () => {
     navigate(item.path)
   }
 
-  return (
-    <motion.aside
-      className="h-screen w-64 fixed left-0 top-0 flex flex-col py-8 pl-4 pr-0 z-40
-        border-r border-book-parchment-dark/50"
-      style={{
-        background: 'linear-gradient(180deg, #F5F0E8 0%, #EDE5D8 50%, #E8DFD0 100%)',
-      }}
-      initial={{ x: -264 }}
-      animate={{ x: 0 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-    >
+  const SidebarContent = (
+    <>
       {/* Subtle paper texture */}
       <div className="absolute inset-0 pointer-events-none opacity-[0.08]"
         style={{
@@ -51,7 +48,7 @@ const SideNav: React.FC = () => {
       />
 
       {/* Logo */}
-      <div className="relative mb-10 px-4">
+      <div className="relative mb-8 px-4 pt-2">
         <h1 className="text-xl font-bold text-book-leather-dark font-manrope cursor-pointer
           flex items-center gap-2" onClick={() => navigate('/')}>
           <span className="w-7 h-7 rounded-full bg-book-leather/10 border border-book-gold/40
@@ -107,7 +104,7 @@ const SideNav: React.FC = () => {
       </div>
 
       {/* Bottom section */}
-      <div className="relative px-4 pr-8 space-y-4">
+      <div className="relative px-4 pr-8 space-y-4 pb-3">
         {isAuthenticated ? (
           <>
             <div className="flex items-center gap-3 px-2">
@@ -141,7 +138,76 @@ const SideNav: React.FC = () => {
           </motion.button>
         )}
       </div>
-    </motion.aside>
+    </>
+  )
+
+  return (
+    <>
+      <div className="lg:hidden fixed top-0 left-0 right-0 z-40 h-14 px-3 border-b border-book-parchment-dark/35
+        flex items-center justify-between backdrop-blur-md"
+        style={{ background: 'linear-gradient(180deg, rgba(245,240,232,0.96) 0%, rgba(237,229,216,0.93) 100%)' }}
+      >
+        <button
+          onClick={() => setMobileOpen(true)}
+          className="w-10 h-10 rounded-lg border border-book-gold/30 text-book-leather-dark
+            bg-white/50 flex items-center justify-center"
+          aria-label="Open navigation"
+        >
+          <Menu size={18} />
+        </button>
+        <button
+          onClick={() => navigate('/')}
+          className="text-sm font-bold text-book-leather-dark font-manrope"
+        >
+          EasyLearnAI
+        </button>
+        <span className="w-10 h-10" />
+      </div>
+
+      <AnimatePresence>
+        {mobileOpen && (
+          <>
+            <motion.div
+              className="lg:hidden fixed inset-0 z-40 bg-black/35"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setMobileOpen(false)}
+            />
+            <motion.aside
+              className="lg:hidden h-screen w-[82vw] max-w-[300px] fixed left-0 top-0 flex flex-col py-6 pl-3 pr-0 z-50
+                border-r border-book-parchment-dark/50"
+              style={{ background: 'linear-gradient(180deg, #F5F0E8 0%, #EDE5D8 50%, #E8DFD0 100%)' }}
+              initial={{ x: -340 }}
+              animate={{ x: 0 }}
+              exit={{ x: -340 }}
+              transition={{ type: 'spring', stiffness: 280, damping: 30 }}
+            >
+              <button
+                onClick={() => setMobileOpen(false)}
+                className="absolute top-3 right-3 w-9 h-9 rounded-lg border border-book-gold/30 bg-white/50
+                  text-book-leather-dark flex items-center justify-center"
+                aria-label="Close navigation"
+              >
+                <X size={16} />
+              </button>
+              {SidebarContent}
+            </motion.aside>
+          </>
+        )}
+      </AnimatePresence>
+
+      <motion.aside
+        className="hidden lg:flex h-screen w-64 fixed left-0 top-0 flex-col py-8 pl-4 pr-0 z-40
+          border-r border-book-parchment-dark/50"
+        style={{ background: 'linear-gradient(180deg, #F5F0E8 0%, #EDE5D8 50%, #E8DFD0 100%)' }}
+        initial={{ x: -264 }}
+        animate={{ x: 0 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+      >
+        {SidebarContent}
+      </motion.aside>
+    </>
   )
 }
 

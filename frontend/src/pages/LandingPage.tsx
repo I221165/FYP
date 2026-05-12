@@ -119,7 +119,7 @@ const LandingPage: React.FC = () => {
 
       <section className="relative z-10 min-h-screen flex items-center">
         <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-16">
-          <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-12 items-center">
+          <div className="grid lg:grid-cols-[1.1fr_0.9fr] gap-8 lg:gap-12 items-center">
             <div className="order-2 lg:order-1">
               <motion.div
                 initial={{ opacity: 0, x: -30 }}
@@ -160,7 +160,7 @@ const LandingPage: React.FC = () => {
             <motion.div
               className="order-1 lg:order-2 relative"
               initial={{ opacity: 0, y: 40 }}
-              animate={{ opacity: 1, y: 0 }}
+              animate={{ opacity: 1, y: [0, -6, 0] }}
               transition={{ duration: 0.8, ease: 'easeOut' }}
               style={{ perspective: 2000 }}
             >
@@ -259,8 +259,18 @@ const LandingPage: React.FC = () => {
 
               {/* Fade-out the whole book at the end */}
               <motion.div
-                animate={transition !== 'idle' ? { opacity: 0, scale: 0.95 } : { opacity: 1, scale: 1 }}
-                transition={{ delay: transition === 'flipping' ? FLIP_PAGES * 0.18 + 0.28 : 0.8, duration: 0.45 }}
+                animate={
+                  transition !== 'idle'
+                    ? { opacity: 0, scale: 0.95 }
+                    : { opacity: 1, scale: 1, rotateX: [0, 1.2, 0], rotateY: [0, -1.2, 0] }
+                }
+                transition={{
+                  delay: transition === 'flipping' ? FLIP_PAGES * 0.18 + 0.28 : 0.35,
+                  duration: transition === 'idle' ? 8 : 0.45,
+                  repeat: transition === 'idle' ? Infinity : 0,
+                  ease: 'easeInOut',
+                }}
+                whileHover={transition === 'idle' ? { scale: 1.02, rotateY: -3, rotateX: 2 } : {}}
               >
                 <div className="relative inline-block max-w-full">
                   <EasyLearnBook onOpen={handleOpen} disabled={transition !== 'idle'} />

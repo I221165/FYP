@@ -32,7 +32,7 @@ export default function ChatMessageMarkdown({
   const muted = isUser ? 'text-white/90' : 'text-gray-700'
 
   return (
-    <div className={`text-sm leading-relaxed ${textMain}`} dir={dir}>
+    <div className={`text-sm leading-relaxed ${textMain} overflow-hidden`} dir={dir}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
@@ -86,8 +86,8 @@ export default function ChatMessageMarkdown({
             <pre
               className={
                 isUser
-                  ? 'p-2 rounded-lg bg-white/15 text-xs font-mono overflow-x-auto mb-2'
-                  : 'p-2 rounded-lg bg-gray-200/80 text-xs font-mono overflow-x-auto mb-2 text-gray-900'
+                  ? 'p-2 rounded-lg bg-white/15 text-xs font-mono overflow-x-auto mb-2 max-w-full'
+                  : 'p-2 rounded-lg bg-gray-200/80 text-xs font-mono overflow-x-auto mb-2 text-gray-900 max-w-full'
               }
             >
               {children}

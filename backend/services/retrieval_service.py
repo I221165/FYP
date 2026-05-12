@@ -48,7 +48,12 @@ def is_urdu_dominant(text: str) -> bool:
 # Question context helpers
 # ──────────────────────────────────────────────
 
-PRONOUN_SET = {'it', 'its', 'they', 'their', 'them', 'this', 'that', 'these', 'those'}
+PRONOUN_SET = {
+    'it', 'its', 'they', 'their', 'them', 'this', 'that', 'these', 'those',
+    # Urdu pronouns / demonstratives that signal coreference
+    'اس', 'یہ', 'وہ', 'ان', 'اسے', 'اسکا', 'اسکی', 'انکا', 'انکی',
+    'اسکے', 'انکے', 'اسی', 'انہوں', 'انہیں', 'اسنے',
+}
 STOP_WORDS  = {'what', 'who', 'where', 'when', 'why', 'how', 'is', 'are', 'was', 'were'}
 
 

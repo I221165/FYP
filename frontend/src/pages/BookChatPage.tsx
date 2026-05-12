@@ -67,8 +67,18 @@ interface Document {
   isIndexed?: boolean; uploadTime?: string
 }
 
-const detectLang = (t: string): 'en' | 'ur' =>
-  /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t) ? 'ur' : 'en'
+const detectLang = (t: string): 'en' | 'ur' => {
+  let urdu = 0, latin = 0
+  for (const ch of t) {
+    const c = ch.codePointAt(0)!
+    if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) ||
+        (c >= 0x08A0 && c <= 0x08FF) || (c >= 0xFB50 && c <= 0xFDFF) ||
+        (c >= 0xFE70 && c <= 0xFEFF)) urdu++
+    else if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) latin++
+  }
+  const total = urdu + latin
+  return total > 0 && urdu / total >= 0.4 ? 'ur' : 'en'
+}
 
 const BookChatPage: React.FC = () => {
   const { isAuthenticated, username, showLoginModal } = useAuth()
@@ -294,11 +304,14 @@ const BookChatPage: React.FC = () => {
         response = await chatAPI.queryPublic(q, selectedLanguage)
       }
 
+      const answerText = response.answer || 'No response from AI'
       const bot: Message = {
         id: (Date.now() + 1).toString(),
-        text: response.answer || 'No response from AI',
+        text: answerText,
         isUser: false, timestamp: new Date(),
-        language: detectLang(response.answer || ''),
+        language: (response.answer_language === 'ur' || response.answer_language === 'en')
+          ? response.answer_language
+          : detectLang(answerText),
         hasVoice: !!response.audio, audioUrl: response.audio?.audio_url,
         citations: response.citations || [],
       }
@@ -524,7 +537,7 @@ const BookChatPage: React.FC = () => {
           {botMessages.map(m => (
             <motion.div key={m.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}
               ref={(el) => { if (el) botRefs.current.set(m.id, el); else botRefs.current.delete(m.id) }}
-              className={`text-sm leading-relaxed text-book-ink rounded-md px-2 py-1 -mx-2 transition-all duration-500
+              className={`text-sm leading-relaxed text-book-ink rounded-md px-2 py-1 -mx-2 transition-all duration-500 overflow-hidden
                 ${highlightedBot === m.id ? 'bg-book-gold/20 ring-1 ring-book-gold/40' : ''}`}
               dir={m.language === 'ur' ? 'rtl' : 'ltr'}
             >
@@ -590,7 +603,7 @@ const BookChatPage: React.FC = () => {
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" data-tutorial="language-selection" />
       <div className="absolute bottom-20 right-6 z-10" data-tutorial="tutorial-completion" />
       <SideNav />
-      <main className="ml-64 flex-1 p-4 flex flex-col min-h-0 relative" style={{ perspective: 1600 }}>
+      <main className="pt-14 lg:pt-0 lg:ml-64 flex-1 p-2 sm:p-3 lg:p-4 flex flex-col min-h-0 relative" style={{ perspective: 1600 }}>
         {/* Page-flip entrance animation */}
         <AnimatePresence>
           {!entranceDone && Array.from({ length: ENTRANCE_PAGES }).map((_, i) => (

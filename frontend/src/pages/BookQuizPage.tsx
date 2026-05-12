@@ -197,7 +197,7 @@ const BookQuizPage: React.FC = () => {
   return (
     <div className="flex h-screen overflow-hidden bg-[#f8f4ef]">
       <SideNav />
-      <main className="ml-64 flex-1 flex flex-col min-h-0 relative">
+      <main className="pt-14 lg:pt-0 lg:ml-64 flex-1 flex flex-col min-h-0 relative">
         <div className="absolute top-3 right-4 z-30">
           <button
             type="button"
@@ -451,6 +451,16 @@ const BookQuizPage: React.FC = () => {
                         {showAnswers ? <EyeOff size={12} /> : <Eye size={12} />}
                         {showAnswers ? t('Hide answers', 'جوابات چھپائیں') : t('Show answers', 'جوابات دکھائیں')}
                       </button>
+                    </div>
+                  </div>
+                  <div className="px-8 py-2 border-b border-book-parchment-dark/15 bg-book-parchment/30">
+                    <div className="h-1.5 w-full rounded-full bg-book-parchment-dark/25 overflow-hidden">
+                      <motion.div
+                        className="h-full bg-gradient-to-r from-book-gold to-book-leather rounded-full"
+                        initial={{ width: 0 }}
+                        animate={{ width: `${((currentQuestion + 1) / Math.max(questions.length, 1)) * 100}%` }}
+                        transition={{ duration: 0.35, ease: 'easeOut' }}
+                      />
                     </div>
                   </div>
 

@@ -15,7 +15,7 @@ function WithSideNav({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex h-screen overflow-hidden bg-[#f8f4ef]">
       <SideNav />
-      <main className="ml-64 flex-1 overflow-y-auto">{children}</main>
+      <main className="pt-14 lg:pt-0 lg:ml-64 flex-1 overflow-y-auto">{children}</main>
     </div>
   )
 }

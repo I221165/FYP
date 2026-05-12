@@ -105,8 +105,16 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
   }, [])
 
   const detectLanguage = (text: string): 'en' | 'ur' => {
-    const urduRegex = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/
-    return urduRegex.test(text) ? 'ur' : 'en'
+    let urdu = 0, latin = 0
+    for (const ch of text) {
+      const c = ch.codePointAt(0)!
+      if ((c >= 0x0600 && c <= 0x06FF) || (c >= 0x0750 && c <= 0x077F) ||
+          (c >= 0x08A0 && c <= 0x08FF) || (c >= 0xFB50 && c <= 0xFDFF) ||
+          (c >= 0xFE70 && c <= 0xFEFF)) urdu++
+      else if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) latin++
+    }
+    const total = urdu + latin
+    return total > 0 && urdu / total >= 0.4 ? 'ur' : 'en'
   }
 
   /** Load messages + session-attached documents (with real file sizes from list-pdfs). */
@@ -471,12 +479,15 @@ const ChatPageWithSessions: React.FC<ChatPageProps> = ({ onBackToMain, isTutoria
       // Send message (audio generated on-demand when user clicks speaker)
       const response = await chatAPI.sendMessageToSession(activeSessionId, question, false, selectedLanguage)
       
+      const botText = response.answer || 'No response from AI'
       const botResponse: Message = {
         id: (Date.now() + 1).toString(),
-        text: response.answer || 'No response from AI',
+        text: botText,
         isUser: false,
         timestamp: new Date(),
-        language: detectLanguage(response.answer || ''),
+        language: (response.answer_language === 'ur' || response.answer_language === 'en')
+          ? response.answer_language
+          : detectLanguage(botText),
         citations: response.citations || [],
       }
       
