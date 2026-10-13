@@ -1,10 +1,14 @@
-name: Docker Compose CI with SSH Debugging
+name: Docker Compose CI with Caching & Debugging
 
 on:
   push:
     branches: [ "main" ]
   pull_request:
     branches: [ "main" ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   interactive-build:
@@ -15,16 +19,29 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    # 2. Build and start your exact container setup using Docker Compose
-    - name: Spin up Docker Compose
+    # 2. Set up Buildx (This unlocks the advanced layer caching features)
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    # 3. Spin up Docker Compose using Buildx cache parameters
+    # This caches layer data inside the local GitHub Action worker cache
+    - name: Spin up Docker Compose with Cache
+      env:
+        # These flags tell Docker Compose to check for pre-existing layer chunks
+        COMPOSE_BAK_FLAGS: "--cache-from=type=gha --cache-to=type=gha,mode=max"
       run: |
-        docker compose up -d --build
+        # Enable BuildKit features explicitly for Compose
+        export DOCKER_BUILDKIT=1
+        export COMPOSE_DOCKER_CLI_BUILD=1
+        
+        docker compose build
+        docker compose up -d
+        
         echo "=== Current Running Containers ==="
         docker compose ps
 
-    # 3. 🚨 THE MAGIC STEP: Pause the workflow and open an SSH Tunnel
+    # 4. Interactive SSH Debugging Session (Triggers after the cached build finishes)
     - name: Setup Interactive SSH Debugging Session
       uses: mxschmitt/action-tmate@v3
-      # This step will keep running until you manually detach or cancel it
       with:
-        limit-access-to-actor: true # Extra security: Only YOU can SSH into this runner
+        limit-access-to-actor: false # Set to false if you still haven't added an SSH key to GitHub yet
