@@ -1,0 +1,30 @@
+name: Docker Compose CI with SSH Debugging
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  interactive-build:
+    runs-on: ubuntu-latest
+
+    steps:
+    # 1. Pull down your repository code
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # 2. Build and start your exact container setup using Docker Compose
+    - name: Spin up Docker Compose
+      run: |
+        docker compose up -d --build
+        echo "=== Current Running Containers ==="
+        docker compose ps
+
+    # 3. 🚨 THE MAGIC STEP: Pause the workflow and open an SSH Tunnel
+    - name: Setup Interactive SSH Debugging Session
+      uses: mxschmitt/action-tmate@v3
+      # This step will keep running until you manually detach or cancel it
+      with:
+        limit-access-to-actor: true # Extra security: Only YOU can SSH into this runner
