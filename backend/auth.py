@@ -16,7 +16,6 @@ JWT_ALGORITHM = 'HS256'
 JWT_EXPIRATION_MINUTES = 15
 
 # MongoDB Configuration
-MONGO_URI = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
 
 # Simple Authentication Configuration
 # No email verification required - users get access immediately after registration
