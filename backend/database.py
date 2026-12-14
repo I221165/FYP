@@ -12,7 +12,7 @@ import json
 class DatabaseManager:
     def __init__(self):
         # Initialize MongoDB connection
-        self.mongo_uri = os.getenv('MONGO_URI', 'mongodb+srv://hamza:j31ZUjWLAvYW0xa6@cluster0.qtwdupq.mongodb.net/FYP?retryWrites=true&w=majority&appName=Cluster0')
+        
         try:
             self.mongo_client = MongoClient(self.mongo_uri)
             self.db = self.mongo_client['FYP']
